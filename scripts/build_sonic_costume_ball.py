@@ -501,7 +501,7 @@ _y0, _y1 = _ewp[:, 1].min(), _ewp[:, 1].max()
 lid = []
 for c, p_ in zip(_ecs, _ewp):
     o = (p_ - _epiv) / np.linalg.norm(p_ - _epiv)
-    q = p_ + 0.16 * o                                   # v77: back to 0.16 with the normal-size irises
+    q = p_ + 0.30 * o                                   # v81: 0.16 -> 0.30 (the irises poked through the closed lids, user)
     lid.append(((np.linalg.inv(W[c["bone"]]) @ np.append(q, 1.0))[:3], W[c["bone"]][:3, :3].T @ o,
                 (0.5, 0.05 + 0.9 * (_y1 - p_[1]) / (_y1 - _y0)), c["bone"]))
 _fur = np.array(Image.open(os.path.join(tex_dir, "stx_btest1.png")).convert("RGB"), dtype=float).reshape(-1, 3).mean(axis=0)

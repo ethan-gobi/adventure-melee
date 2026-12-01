@@ -24,7 +24,7 @@
 #define TAILS_RISE 1.15f  // rising speed for frames 8-45, then it fades to 0.35 by the end (v70: 1.0 -> 1.15, 40 -> 45, 0.2 -> 0.35)
 #define TAILS_PIVOT_Y 20.49f // Tails model origin on bone 62 (model builder, PlSnNr_v69_tails.json)
 #define TAILS_PIVOT_Z -2.99f
-#define TAILS_FLYOFF 30    // v75: frames Tails takes to fly up and away, shrinking, after letting go
+#define TAILS_RELEASE 12   // v81: frames after letting go, still in the up B state, while the animation flies Tails up and away
 #define TAILS_WINDOW 30    // v75: frames Sonic can still act after a natural release before free fall
 #define TAILS_DRIFT 1.1f  // max sideways speed, steered with the stick (v70: 0.9 -> 1.1)
 #define ST_LSD_SIDE 346 // same move as 344 with the head-first flying pose, used when the dash is mostly sideways
@@ -139,7 +139,13 @@ INL void HomingStart(GOBJ *fighter, int allow_target)
 }
 
 void SpecialN(GOBJ *fighter) { HomingStart(fighter, 1); }
-void SpecialAirN(GOBJ *fighter) { HomingStart(fighter, 1); }
+void SpecialAirN(GOBJ *fighter)
+{
+    FighterData *fd = fighter->userdata;
+    if (fd->fighter_var.ft_var4)
+        return; // v81: no specials after up B until he lands or grabs a ledge
+    HomingStart(fighter, 1);
+}
 
 void Homing_Anim(GOBJ *fighter)
 {
@@ -245,6 +251,8 @@ void SpecialS(GOBJ *fighter)
 void SpecialAirS(GOBJ *fighter)
 {
     FighterData *fd = fighter->userdata;
+    if (fd->fighter_var.ft_var4)
+        return; // v81: no specials after up B until he lands
     fd->phys.self_vel.X = 0;
     fd->phys.self_vel.Y = 0;
     EnterState(fighter, ST_LD_CHARGE_A);
@@ -410,15 +418,14 @@ void Tails_Anim(GOBJ *fighter)
     if (fd->state_var.state_var1 > 8 && (fd->input.held & (PAD_TRIGGER_L | PAD_TRIGGER_R)))
     { // v70: shield cancels the carry: Tails lets go, normal fall (can air dodge), no second up B until he lands
         fd->fighter_var.ft_var4 = 1;
-        fd->fighter_var.ft_var6 = 1; // Tails flies off
         fd->jump.jumps_used = fd->attr.max_jumps; // v75: no jump after up B (user), cancelled or not
         Fighter_EnterFall(fighter);
         return;
     }
-    if (fd->state_var.state_var1 > TAILS_FRAMES)
-    { // v75: Tails lets go and flies off; Sonic can act for TAILS_WINDOW frames (no double jump, no second carry), then free fall
+    if (fd->state_var.state_var1 > TAILS_FRAMES + TAILS_RELEASE)
+    { // Tails has let go (frame TAILS_FRAMES) and flown off (the animation, TAILS_RELEASE frames); Sonic can act for
+      // TAILS_WINDOW frames (no double jump, no second carry), then free fall
         fd->fighter_var.ft_var4 = 1;
-        fd->fighter_var.ft_var6 = 1;
         fd->fighter_var.ft_var7 = 1;
         fd->jump.jumps_used = fd->attr.max_jumps;
         Fighter_EnterFall(fighter);
@@ -430,6 +437,13 @@ void Tails_Phys(GOBJ *fighter)
     FighterData *fd = fighter->userdata;
     int t = fd->state_var.state_var1;
     float vy;
+    if (t > TAILS_FRAMES)
+    { // v81: let go: falls under gravity while Tails flies off
+        float g = fd->phys.self_vel.Y - 0.13f;
+        fd->phys.self_vel.Y = (g < -2.0f) ? -2.0f : g;
+        fd->phys.self_vel.X = fd->phys.self_vel.X * 0.98f;
+        return;
+    }
     if (t < 8)
         vy = 0.0f; // Tails swoops in and grabs his hands
     else if (t < 45)
@@ -513,6 +527,8 @@ void SpecialLw(GOBJ *fighter)
 void SpecialAirLw(GOBJ *fighter)
 {
     FighterData *fd = fighter->userdata;
+    if (fd->fighter_var.ft_var4)
+        return; // v81: no specials after up B until he lands
     if (fd->phys.self_vel.Y > 0.0f)
         fd->phys.self_vel.Y = 0.0f;
     EnterState(fighter, ST_BOUNCE);
@@ -629,41 +645,28 @@ void OnFrame(GOBJ *fighter)
         shut = 1;
     if (fd->dobj_toggle[0].index != 0)
         shut = 0;
-    int lid = shut ? 1 : 0; // v80: no half-closed attack eyes (v70-v79; user: the lid over the top of the eyes looked wrong)
+    int lid = shut ? 1 : 0;
+    // v81: hurt face (SA1/SA2): when hit or knocked down, eyes squeezed shut and mouth open (group 3 set 1), no smile
+    int hurt = (s >= 75 && s <= 91) || (s >= 183 && s <= 185) || (s >= 191 && s <= 193) || s == ASID_DAMAGEFALL;
+    if (hurt && fd->dobj_toggle[0].index == 0)
+    {
+        Fighter_SetVisGroupCurrent(fighter, 3, 1);
+        fd->fighter_var.ft_var8 = 1;
+        lid = 1;
+    }
+    else if (fd->fighter_var.ft_var8)
+    {
+        Fighter_SetVisGroupCurrent(fighter, 3, 0);
+        fd->fighter_var.ft_var8 = 0;
+    } // v80: no half-closed attack eyes (v70-v79; user: the lid over the top of the eyes looked wrong)
     if (fd->dobj_toggle[0].index != 0)
         lid = 0;
     Fighter_SetVisGroupCurrent(fighter, 4, lid);
-    // v75: after letting go, Tails (whole model on bone 62) flies up and forward and shrinks away over TAILS_FLYOFF frames
+    // v81: Tails shows only in the up B state; the animation (SpecialHiCatch) holds him above Sonic and flies him off at
+    // the end. v75-v80 moved bone 62 from here, but the game resets untracked bones on every frame, so in the fall after the
+    // carry Tails was drawn at Sonic's feet (the user's screenshot); only the scale stuck, which is reset below.
     int tails_vis = (s == ST_TAILS);
-    if (fd->fighter_var.ft_var6 > 0 && s != ST_TAILS)
     {
-        int t = fd->fighter_var.ft_var6++;
-        JOBJ *tj = fd->bones[62].joint;
-        float k = 1.0f - (float)t / (float)TAILS_FLYOFF;
-        tj->trans.X = 0.0f;
-        tj->trans.Y = TAILS_PIVOT_Y + 1.6f * (float)t;
-        tj->trans.Z = TAILS_PIVOT_Z + 1.1f * (float)t;
-        tj->scale.X = k; tj->scale.Y = k; tj->scale.Z = k;
-        JOBJ_SetMtxDirtySub(tj);
-        tails_vis = 1;
-        if (t >= TAILS_FLYOFF)
-            fd->fighter_var.ft_var6 = 0;
-    }
-    else if (s == ST_TAILS)
-    { // v79: hold Tails above Sonic's hands every frame of the carry; Melee blends into a new move's animation over its
-      // first frames, which slid bone 62 (Tails) up from Sonic's feet, so Tails showed below him at the start
-        fd->fighter_var.ft_var6 = 0;
-        JOBJ *tj = fd->bones[62].joint;
-        tj->trans.X = 0.0f;
-        tj->trans.Y = TAILS_PIVOT_Y;
-        tj->trans.Z = TAILS_PIVOT_Z;
-        tj->rot.X = 0.0f; tj->rot.Y = 0.0f; tj->rot.Z = 0.0f;
-        tj->scale.X = 1.0f; tj->scale.Y = 1.0f; tj->scale.Z = 1.0f;
-        JOBJ_SetMtxDirtySub(tj);
-    }
-    if (fd->fighter_var.ft_var6 == 0)
-    { // v77: the fly-off shrinks bone 62 to nothing; put its size back, or Tails' next carry, the Chaos Emerald (forward
-      // tilt / smash) and the reticle, all on bone 62, came out tiny or invisible
         JOBJ *sj = fd->bones[62].joint;
         if (sj->scale.X != 1.0f || sj->scale.Y != 1.0f || sj->scale.Z != 1.0f)
         {

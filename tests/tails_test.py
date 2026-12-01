@@ -12,7 +12,7 @@ import runner
 
 B = enums.Button
 MAIN = B.BUTTON_MAIN
-SHOTS = (1, 2, 3, 6, 20, 75, 192)     # 1-3: start of the carry (blend-in), 192: second carry
+SHOTS = (2, 66, 71, 73, 76, 80, 88)     # 71-101: Tails lets go and flies off
 
 
 def main():

@@ -715,8 +715,14 @@ CARRY = reach(reach(_HANG, "L", _TH + np.array([0.7, 0, 0]), pole=(1, 0, -0.3)),
 CARRY2 = reach(reach(P(_HANG, thighL=(0.12, -1, -0.15), shinL=(0.07, -1, -0.45), thighR=(-0.12, -1, 0.2), shinR=(-0.07, -1, -0.1)),
                      "L", _TH + np.array([0.7, 0, 0]), pole=(1, 0, -0.3)), "R", _TH + np.array([-0.7, 0, 0]), pole=(-1, 0, -0.3))
 REACHUP = P(_HANG, armL=(0.45, 0.75, 0.3), foreL=(0.25, 1, 0.15), armR=(-0.45, 0.75, 0.3), foreR=(-0.25, 1, 0.15))   # v70: arms going up as Tails swoops in
-move("TailsCarry", "SpecialHiCatch", 80, [(0, REACHUP), (6, CARRY, "out"), (18, CARRY2), (30, CARRY), (42, CARRY2), (54, CARRY), (66, CARRY2), (80, CARRY)], [],
-     prop=lambda f, W: (np.array(_TJ["pivot"]), 0.0))   # v75: Tails is one piece on bone 62 now (no separate tail spin)
+def _tails_prop(f, W):
+    """Tails above Sonic's hands; from frame 71 (he lets go) he flies up and forward, gone by frame 83 (v81)"""
+    t = max(0.0, (f - 70) / 12.0)
+    return np.array(_TJ["pivot"]) + np.array([0.0, 48.0 * t * t + 8.0 * t, 30.0 * t]), 0.0, -25.0 * t
+
+
+move("TailsCarry", "SpecialHiCatch", 84, [(0, REACHUP), (6, CARRY, "out"), (18, CARRY2), (30, CARRY), (42, CARRY2), (54, CARRY), (66, CARRY2), (70, CARRY),
+                                        (76, FALL, "out"), (84, FALL)], [], prop=_tails_prop)
 move("BounceAttack", "SpecialAirLw", 60, [(0, FALL), (4, tuck(90)), (60, tuck(1770), "lin")],
      [(3, 60, [ball(9, 70, 30, 80)])], ball=(5, 0))
 
