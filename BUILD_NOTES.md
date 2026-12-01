@@ -850,3 +850,9 @@ User (on v76): "it looks horrible and the tails look so so weird and the eyes ar
 - Neutral B (Homing Attack), from -> to: damage 8% -> 6%, knockback growth 70 -> 60, lock-on range 75 -> 60 units.
 Not verified: what "it looks horrible" referred to (asked the user); the new eye positions in a close-up; Homing Attack numbers in game.
 
+## v78: bigger select-screen portrait (2026-12-01)
+
+File: `builds/Melee - Sonic v78.iso` (only build kept; v77 deleted). Package `work/sonic_package_v78.zip` = v77 with the new portrait; gameplay identical to v77.
+User: "add a better poster n everything for the banner stuff", then "I meant the player select screen stuff, revert the banner changes". A disc-banner (opening.bnr) picture had been drafted but never built into an ISO; it and its script were deleted.
+- Select-screen portrait, from -> to: the whole Sonic Adventure cover-art pose shrunk to fit (small in the middle of the panel) -> the same art at 196 px tall, cropped to 136x188 on his head, body and pointing glove, so it fills the panel like Melee's own portraits (`work/icons_v75/csp_big.png`). Seen on the select screen (`test_logs/v78_css_crop.png`).
+
