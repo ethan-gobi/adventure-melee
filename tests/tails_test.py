@@ -12,7 +12,7 @@ import runner
 
 B = enums.Button
 MAIN = B.BUTTON_MAIN
-SHOTS = (6, 20, 40, 58, 75)
+SHOTS = (6, 20, 40, 58, 75, 178, 192)     # 178/192: second carry (bone 62 size must be back to normal)
 
 
 def main():
@@ -30,7 +30,7 @@ def main():
         c = r.s.c1
         frames, k0, seq, last, ys = 0, None, [], None, []
         t0 = time.time()
-        while time.time() - t0 < 60 and frames < 520:
+        while time.time() - t0 < 60 and frames < 700:
             gs = r.s.console.step()
             if gs is None:
                 time.sleep(0.001); continue
@@ -46,6 +46,10 @@ def main():
                 c.press_button(B.BUTTON_X)
             if 22 <= k < 25:
                 c.press_button(B.BUTTON_B); c.tilt_analog(MAIN, 0.5, 1.0)
+            if 172 <= k < 176:
+                c.press_button(B.BUTTON_X)
+            if 194 <= k < 197:
+                c.press_button(B.BUTTON_B); c.tilt_analog(MAIN, 0.5, 1.0)
             if k >= 22:
                 kk = k - 22
                 if act != last:
@@ -54,7 +58,7 @@ def main():
                     ys.append((kk, round(y, 1)))
                 if kk in SHOTS:
                     print("capture", kk, r.s.capture_game(f"{prefix}_{kk}.png"), flush=True)
-                if kk > 160:
+                if kk > 230:
                     break
             c.flush()
         print("actions:", " ".join(seq))

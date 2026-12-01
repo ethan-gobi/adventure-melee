@@ -841,3 +841,12 @@ User: emblem; "make his down tilt better"; reticle only during the homing ball; 
 - Down tilt (animation only; hit frames, damage, fire kick unchanged): roll in place + upright kick -> rolls 5 forward as a ball (f4-10), low slide kick leaning back on his hands with the front leg along the floor (f12-14), hips slide back to the start by f21 (no snap back). Not seen in game yet.
 Still open: the 8-minute memory crash (not reproduced; test matches end when stocks run out); down tilt in game; the fly-off seen in game (camera crops it).
 
+## v77: Tails size bug, eyes back to v64, weaker Homing Attack (2026-12-01)
+
+File: `builds/Melee - Sonic v77.iso` (only build kept; v76 deleted). Package `work/sonic_package_v77.zip`, model `PlSnNr_v77.dat`, `PlSn_v77.dat`, `PlSnAJ_v77.dat`, fighter code `ftFunction_v77.dat`.
+User (on v76): "it looks horrible and the tails look so so weird and the eyes are messed up as well and homing attack is a bit too powerful".
+- Tails: the v75 fly-off shrank bone 62 to scale 0 and never restored it, so after the first up B, Tails' next carry, the Chaos Emerald (forward tilt / smash) and the reticle (all on bone 62) came out shrunk or invisible. OnFrame now puts bone 62's scale back to 1 once Tails is gone. Test v77: two carries in a row, Tails full size both times (`test_logs/v77_tails_close.png`).
+- Eyes, from -> to: irises 1.18x -> 1.0x and 0.09 -> 0.06 out; closed lids 0.30 -> 0.16; half lids +0.34 -> +0.2 (back to the v64 eyes; the big irises stared and the pushed-out half lids sat like a heavy brow, seen in `test_logs/v76_face_*`).
+- Neutral B (Homing Attack), from -> to: damage 8% -> 6%, knockback growth 70 -> 60, lock-on range 75 -> 60 units.
+Not verified: what "it looks horrible" referred to (asked the user); the new eye positions in a close-up; Homing Attack numbers in game.
+

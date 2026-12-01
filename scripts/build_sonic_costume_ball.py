@@ -202,7 +202,7 @@ for (image, dif, clamp_u, clamp_v), corners in sorted(groups.items(), key=lambda
         HEAD = (38, 39, 40, 41)
         wp = lambda c: (W[c["bone"]] @ np.append(c["pl"], 1.0))[:3]   # noqa: E731
         centre = np.mean([wp(c) for cs in groups.values() for c in cs if c["bone"] in HEAD], axis=0)
-        amount = 0.09 if image == 'stx_eye2' else 0.0   # v70: 0.06 -> 0.09      # lifting the whites (v27-v30) only let more of the blue brow cover them
+        amount = 0.06 if image == 'stx_eye2' else 0.0   # v77: back to 0.06 (v70-v76 0.09)      # lifting the whites (v27-v30) only let more of the blue brow cover them
         eyes = np.array([wp(c) for c in groups[next(k for k in groups if k[0] == 'stx_eye00')] if c["bone"] in HEAD])
         pivot = eyes.mean(axis=0) + np.array([0.0, 0.0, -1.3])        # inside the head, behind the eyes
         TURN = math.radians(0)    # v68: back to 0 (v66 14 looked creepy from the front, user)                                        # Melee's camera is side-on: turn each iris toward its own side
@@ -215,7 +215,7 @@ for (image, dif, clamp_u, clamp_v), corners in sorted(groups.items(), key=lambda
             if image == 'stx_eye2':
                 sgn = 1.0 if p_[0] > pivot[0] else -1.0
                 side = np.array([wp(q) for q in corners if (wp(q)[0] > pivot[0]) == (p_[0] > pivot[0])]).mean(axis=0)
-                p_ = side + (p_ - side) * 1.18   # v70: 1.0 -> 1.18, not turned (user: more visible from the side, same place)                         # each iris 20% larger about its own centre
+                p_ = side + (p_ - side) * 1.0    # v77: back to 1.0 (v70-v76 1.18 stared and poked through the lids)                         # each iris 20% larger about its own centre
                 ca, sa_ = math.cos(sgn * TURN), math.sin(sgn * TURN)
                 d = p_ - pivot
                 p_ = pivot + np.array([ca * d[0] + sa_ * d[2], d[1], -sa_ * d[0] + ca * d[2]])
@@ -501,7 +501,7 @@ _y0, _y1 = _ewp[:, 1].min(), _ewp[:, 1].max()
 lid = []
 for c, p_ in zip(_ecs, _ewp):
     o = (p_ - _epiv) / np.linalg.norm(p_ - _epiv)
-    q = p_ + 0.30 * o                                   # v75: 0.16 -> 0.30 (the 1.18x irises poked through)
+    q = p_ + 0.16 * o                                   # v77: back to 0.16 with the normal-size irises
     lid.append(((np.linalg.inv(W[c["bone"]]) @ np.append(q, 1.0))[:3], W[c["bone"]][:3, :3].T @ o,
                 (0.5, 0.05 + 0.9 * (_y1 - p_[1]) / (_y1 - _y0)), c["bone"]))
 _fur = np.array(Image.open(os.path.join(tex_dir, "stx_btest1.png")).convert("RGB"), dtype=float).reshape(-1, 3).mean(axis=0)
@@ -589,7 +589,7 @@ for (pl_, nl_, uv_, b_) in lid:
     pw_ = (W[b_] @ np.append(pl_, 1.0))[:3]
     pw_[1] = _y1 + 0.08 - (_y1 + 0.08 - pw_[1]) * 0.45
     o_ = (pw_ - _epiv) / np.linalg.norm(pw_ - _epiv)
-    pw_ = _epiv + o_ * (_erad + 0.34)         # out past the eye bulge and the irises (v75: 0.2 -> 0.34)
+    pw_ = _epiv + o_ * (_erad + 0.2)          # just past the eye bulge (v77: back to 0.2)
     hl.append(((np.linalg.inv(W[b_]) @ np.append(pw_, 1.0))[:3], W[b_][:3, :3].T @ o_, uv_, b_))
 make_dobj(hl, ltex)
 print(f"  dobj {dobj_count - 1:2}: half eyelids, {len(hl) // 3} triangles")

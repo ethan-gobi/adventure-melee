@@ -29,7 +29,7 @@
 #define TAILS_DRIFT 1.1f  // max sideways speed, steered with the stick (v70: 0.9 -> 1.1)
 #define ST_LSD_SIDE 346 // same move as 344 with the head-first flying pose, used when the dash is mostly sideways
 
-#define HOMING_RANGE 75.0f
+#define HOMING_RANGE 60.0f // v77: 75 -> 60 (user: a bit too powerful)
 #define HOMING_SPEED 3.4f
 #define HOMING_FRAMES 24
 #define HOMING_TRACK 6 // v70: frames the dash keeps steering at the target
@@ -651,6 +651,16 @@ void OnFrame(GOBJ *fighter)
     }
     else if (s == ST_TAILS)
         fd->fighter_var.ft_var6 = 0;
+    if (fd->fighter_var.ft_var6 == 0)
+    { // v77: the fly-off shrinks bone 62 to nothing; put its size back, or Tails' next carry, the Chaos Emerald (forward
+      // tilt / smash) and the reticle, all on bone 62, came out tiny or invisible
+        JOBJ *sj = fd->bones[62].joint;
+        if (sj->scale.X != 1.0f || sj->scale.Y != 1.0f || sj->scale.Z != 1.0f)
+        {
+            sj->scale.X = 1.0f; sj->scale.Y = 1.0f; sj->scale.Z = 1.0f;
+            JOBJ_SetMtxDirtySub(sj);
+        }
+    }
     Fighter_SetVisGroupCurrent(fighter, 5, tails_vis);
     // v75: release window: after TAILS_WINDOW frames, the next time he is in a plain fall he goes into free fall
     if (fd->fighter_var.ft_var7 > 0)

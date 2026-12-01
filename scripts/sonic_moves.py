@@ -666,7 +666,7 @@ GB = dict(hip=(0, -7.1, 0))
 # v58: 40 -> 70 frames so the animation outlasts the dash (24) + end lag (44); ball only during the dash, then he uncurls
 # and falls for the end lag. Hitbox f1-40 -> f1-24 (the end lag no longer hits).
 move("HomingAttack", ["SpecialAirN", "SpecialN"], 90, [(0, FALL), (3, tuck(90)), (26, tuck(895), "lin"), (33, P(FALL, root=(1080, 0, 0)), "lin"),
-                                                       (90, P(FALL, root=(1080, 0, 0)))], [(1, 24, [ball(8, 60, 40, 70)])], ball=(3, 27))
+                                                       (90, P(FALL, root=(1080, 0, 0)))], [(1, 24, [ball(6, 60, 40, 60)])], ball=(3, 27))   # v77: 8% KBG 70 -> 6% KBG 60
 move("SpinDashCharge", "SpecialSStart", 190, [(0, S), (6, tuck(60, **GB)), (190, tuck(60 + 184 * 40, **GB), "lin")], [], ball=(7, 0))
 move("SpinDash", "SpecialS", 40, [(0, tuck(0, **GB)), (4, tuck(128, hip=(0, -4.8, 0)), "out"), (9, tuck(288, **GB), "in"), (30, tuck(960, **GB), "lin"), (36, P(CROUCH, root=(1080, 0, 0)), "lin"), (40, P(S, root=(1080, 0, 0)))],
      [(1, 32, [ball(10, 50, 35, 75)])], ball=(1, 31))
