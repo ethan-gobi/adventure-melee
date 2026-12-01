@@ -12,7 +12,7 @@ import runner
 
 B = enums.Button
 MAIN = B.BUTTON_MAIN
-SHOTS = (2, 66, 71, 73, 76, 80, 88)     # 71-101: Tails lets go and flies off
+SHOTS = (6, 20, 40, 58)
 
 
 def main():

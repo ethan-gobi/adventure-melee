@@ -60,8 +60,8 @@ def anim(actions, T, keys, **kw):
     return a
 
 
-def move(label, actions, T, keys, events, prop=None, **plan):
-    anim(actions, T, keys, prop=prop)
+def move(label, actions, T, keys, events, prop=None, extra=None, **plan):
+    anim(actions, T, keys, prop=prop, extra=extra)
     HITS[label] = [(f0, f1, h) for f0, f1, hs in events for h in hs]
     PLAN[label] = dict(label=label, actions=[actions] if isinstance(actions, str) else list(actions), events=events, total=T, **plan)
 
@@ -715,14 +715,30 @@ CARRY = reach(reach(_HANG, "L", _TH + np.array([0.7, 0, 0]), pole=(1, 0, -0.3)),
 CARRY2 = reach(reach(P(_HANG, thighL=(0.12, -1, -0.15), shinL=(0.07, -1, -0.45), thighR=(-0.12, -1, 0.2), shinR=(-0.07, -1, -0.1)),
                      "L", _TH + np.array([0.7, 0, 0]), pole=(1, 0, -0.3)), "R", _TH + np.array([-0.7, 0, 0]), pole=(-1, 0, -0.3))
 REACHUP = P(_HANG, armL=(0.45, 0.75, 0.3), foreL=(0.25, 1, 0.15), armR=(-0.45, 0.75, 0.3), foreR=(-0.25, 1, 0.15))   # v70: arms going up as Tails swoops in
-def _tails_prop(f, W):
-    """Tails above Sonic's hands; from frame 71 (he lets go) he flies up and forward, gone by frame 83 (v81)"""
+def _tails_pos(f):
+    """Tails above Sonic's hands; from frame 71 (he lets go) he flies up and forward off the screen by frame 82
+    (v82: 56 up / 30 forward -> 160 up / 80 forward, the camera follows Sonic so Tails leaves the picture)"""
     t = max(0.0, (f - 70) / 12.0)
-    return np.array(_TJ["pivot"]) + np.array([0.0, 48.0 * t * t + 8.0 * t, 30.0 * t]), 0.0, -25.0 * t
+    return np.array(_TJ["pivot"]) + np.array([0.0, 140.0 * t * t + 20.0 * t, 80.0 * t]), -25.0 * t
+
+
+def _tails_prop(f, W):
+    pos, pitch = _tails_pos(f)
+    return pos, 0.0, pitch
+
+
+def _tails_spin(f, W, vals):
+    """v82: Tails' two tails (model parts on bone 60, unused otherwise) spin round their base like a propeller,
+    52 degrees a frame, following Tails"""
+    pos, pitch = _tails_pos(f)
+    Rw = Rx(pitch) @ Ry(52.0 * f)
+    Mw = np.eye(4); Mw[:3, :3] = Rw; Mw[:3, 3] = pos
+    L = np.linalg.inv(W[parent[60]]) @ Mw
+    vals[60] = (*L[:3, 3], *euler_zyx(L[:3, :3]))
 
 
 move("TailsCarry", "SpecialHiCatch", 84, [(0, REACHUP), (6, CARRY, "out"), (18, CARRY2), (30, CARRY), (42, CARRY2), (54, CARRY), (66, CARRY2), (70, CARRY),
-                                        (76, FALL, "out"), (84, FALL)], [], prop=_tails_prop)
+                                        (76, FALL, "out"), (84, FALL)], [], prop=_tails_prop, extra=_tails_spin)
 move("BounceAttack", "SpecialAirLw", 60, [(0, FALL), (4, tuck(90)), (60, tuck(1770), "lin")],
      [(3, 60, [ball(9, 70, 30, 80)])], ball=(5, 0))
 

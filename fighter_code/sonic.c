@@ -660,7 +660,7 @@ void OnFrame(GOBJ *fighter)
         fd->fighter_var.ft_var8 = 0;
     } // v80: no half-closed attack eyes (v70-v79; user: the lid over the top of the eyes looked wrong)
     if (fd->dobj_toggle[0].index != 0)
-        lid = 0;
+        lid = 3; // v82: spin ball showing: group 4 set 3 = nothing (set 0 is now the irises); -1 crashed the game
     Fighter_SetVisGroupCurrent(fighter, 4, lid);
     // v81: Tails shows only in the up B state; the animation (SpecialHiCatch) holds him above Sonic and flies him off at
     // the end. v75-v80 moved bone 62 from here, but the game resets untracked bones on every frame, so in the fall after the

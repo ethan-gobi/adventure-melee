@@ -249,7 +249,7 @@ TT = [JointTrackType.HSD_A_J_TRAX, JointTrackType.HSD_A_J_TRAY, JointTrackType.H
 
 
 class Anim:
-    def __init__(self, actions, T, keys, keep_root=False, keep=(), shield_y=None, prop=None, hip_from=None):
+    def __init__(self, actions, T, keys, keep_root=False, keep=(), shield_y=None, prop=None, hip_from=None, extra=None):
         self.actions = [actions] if isinstance(actions, str) else list(actions)
         self.T, self.keys, self.keep_root = T, sorted(keys, key=lambda k: k[0]), keep_root
         self.keep = tuple(keep) + ((1,) if keep_root else ())      # bones whose original tracks stay (same frame count needed)
@@ -266,6 +266,9 @@ class Anim:
                 r_ = prop(f_, W)
                 pos, yaw, pitch = r_[0], r_[1], (r_[2] if len(r_) > 2 else 0.0)
                 vals[62] = (float(pos[0]), float(pos[1]), float(pos[2]), math.radians(pitch), math.radians(yaw), 0.0)
+        if extra is not None:           # v82: extra(f, W, vals) sets more bones (e.g. bone 60 for Tails' spinning tails)
+            for f_, (W, vals) in enumerate(self.solved):
+                extra(f_, W, vals)
         if shield_y is not None:        # put the shield bubble bone (61) at a fixed height above the floor
             for (W, vals), p_ in zip(self.solved, self.poses):   # v61: centred on the pose's pivot (the ball centre) when it has one
                 pv = np.array(p_["pivot"], dtype=float)
@@ -300,7 +303,7 @@ def write_anims(anims, aj_in, pl_in, aj_out, pl_out):
                     continue
                 chans = list(zip(*[fr[bi] for fr in frames]))
                 for ci, tt in enumerate(TT):
-                    if ci < 3 and bi not in (1, 2, 61, 62):
+                    if ci < 3 and bi not in (1, 2, 60, 61, 62):
                         continue
                     if bi == 1 and ci != 2:
                         continue

@@ -871,3 +871,14 @@ User: screenshot of Tails drawn at Sonic's feet after the carry; "he can't do an
 - Specials after up B, from -> to: neutral, side and down B in the air allowed during the window -> blocked until he lands or grabs a ledge (same flag as the second up B).
 - Closed eyelids, from -> to: 0.16 -> 0.30 in front of the eyes (the irises poked through). Hurt face: in hit, tumble and knockdown states the eyes are shut and the open mouth replaces the smile (fighter code sets group 3 set 1, restores it after). Seen in game (`test_logs/v81_hurt.png`).
 
+## v82-v85: spinning tails, Tails flies far off, closed eyes without the blue mask (2026-12-01)
+
+File: `builds/Melee - Sonic v85.iso` (only build kept; v81 deleted; v82, v83 and test builds deleted: they crashed at match load). Package `work/sonic_package_v85.zip`: model `PlSnNr_v82.dat`, animations `PlSnAJ_v82.dat`, `PlSn_v85.dat`, fighter code `ftFunction_v83.dat`.
+User: "make tails' tails spin and make him disappear naturally, like flying off stage"; screenshot of the closed eyes as a big blue mask.
+- Tails' tails: on bone 60 (otherwise unused, unit scale up its chain) instead of bone 62; the carry animation turns bone 60 52 degrees a frame around the tails' base, following Tails (`Anim(extra=...)`, `_tails_spin`). Body stays on bone 62.
+- Fly-off, from -> to: 56 up / 30 forward over the 12 release frames -> 160 up / 80 forward (accelerating), so Tails leaves the screen before the up B ends.
+- Closed eyes, from -> to: the lid 0.30 out in front of the eye (a blue mask over the upper face) -> flush on the eye whites (0.03), with the irises hidden while the eyes are shut: the iris part leaves the always-on body set and becomes group 4 set 0 (set 1 = closed lids, set 3 = nothing while the spin ball shows). `patch_ball_sets.py` takes the iris part number (from the model builder's `_extra.json`).
+- Crash in v82/v83 at match load (Invalid read, PC 0x80074de8, the visibility update): an edit had put a `# noqa` comment in the middle of the visibility-table line in `patch_ball_sets.py`, which commented out the relocation entries of the 7-group table. Found by elimination (v81 files fine; v82 fighter file crashed with either animation file and either fighter code). Fixed in v85.
+- Test v85: match loads; up B carry to frame 84, window to 113, free fall at 114; closed eyes in the knockdown show no pupils (`test_logs/v85_check.png`).
+Not verified: the tail spin by eye (captures land a few frames apart, the tails look similar each time).
+

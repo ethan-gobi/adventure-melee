@@ -501,7 +501,7 @@ _y0, _y1 = _ewp[:, 1].min(), _ewp[:, 1].max()
 lid = []
 for c, p_ in zip(_ecs, _ewp):
     o = (p_ - _epiv) / np.linalg.norm(p_ - _epiv)
-    q = p_ + 0.30 * o                                   # v81: 0.16 -> 0.30 (the irises poked through the closed lids, user)
+    q = p_ + 0.03 * o                                   # v82: 0.30 -> 0.03, flush on the eye whites; the irises are hidden while shut (group 4)
     lid.append(((np.linalg.inv(W[c["bone"]]) @ np.append(q, 1.0))[:3], W[c["bone"]][:3, :3].T @ o,
                 (0.5, 0.05 + 0.9 * (_y1 - p_[1]) / (_y1 - _y0)), c["bone"]))
 _fur = np.array(Image.open(os.path.join(tex_dir, "stx_btest1.png")).convert("RGB"), dtype=float).reshape(-1, 3).mean(axis=0)
@@ -546,7 +546,10 @@ if os.path.exists(TAILS_JSON):
                     pw_ = pq + off
                     # v75: the whole of Tails on bone 62 around the tail pivot (v69-v74: body on bone 1), so the fighter
                     # code can fly him off when he lets go; the carry animation holds bone 62 at the pivot
-                    pl_, bone_ = (W62i @ np.append(pw_ - pivot + W[62][:3, 3], 1.0))[:3], 62
+                    if want_tail:   # v82: the tails on bone 60 (otherwise unused), placed round their base so the carry
+                        pl_, bone_ = (np.linalg.inv(W[60]) @ np.append(pw_ - pivot + W[60][:3, 3], 1.0))[:3], 60   # animation can spin them
+                    else:
+                        pl_, bone_ = (W62i @ np.append(pw_ - pivot + W[62][:3, 3], 1.0))[:3], 62
                     corners_.append((pl_, nq / (np.linalg.norm(nq) + 1e-9), uvq, bone_))
             src_ = os.path.join(TAILS_TEX, im + ".png")
             timg = Image.open(src_).convert("RGB") if os.path.exists(src_) else Image.new("RGB", (8, 8), (255, 255, 255))
@@ -593,7 +596,9 @@ for (pl_, nl_, uv_, b_) in lid:
     hl.append(((np.linalg.inv(W[b_]) @ np.append(pw_, 1.0))[:3], W[b_][:3, :3].T @ o_, uv_, b_))
 make_dobj(hl, ltex)
 print(f"  dobj {dobj_count - 1:2}: half eyelids, {len(hl) // 3} triangles")
-json.dump({"tails_parts": sum(tails_counts)}, open(os.path.splitext(out_dat)[0] + "_extra.json", "w"))
+iris_dobj = next(i for i, ((im_, *_r), _c) in enumerate(sorted(groups.items(), key=lambda kv: -len(kv[1]))) if im_ == 'stx_eye2')
+json.dump({"tails_parts": sum(tails_counts), "iris_dobj": iris_dobj}, open(os.path.splitext(out_dat)[0] + "_extra.json", "w"))
+print("iris part", iris_dobj)
 
 gen.SaveChanges()
 # v32: draw both sides of every polygon. The generator's CULLFRONT flag with these windings made the game draw only
