@@ -12,7 +12,7 @@ import runner
 
 B = enums.Button
 MAIN = B.BUTTON_MAIN
-SHOTS = (6, 20, 40, 58, 75, 178, 192)     # 178/192: second carry (bone 62 size must be back to normal)
+SHOTS = (1, 2, 3, 6, 20, 75, 192)     # 1-3: start of the carry (blend-in), 192: second carry
 
 
 def main():

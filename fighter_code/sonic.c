@@ -629,7 +629,7 @@ void OnFrame(GOBJ *fighter)
         shut = 1;
     if (fd->dobj_toggle[0].index != 0)
         shut = 0;
-    int lid = shut ? 1 : (fd->dobj_toggle[3].index == 1 ? 2 : 0); // v70: half-closed eyes while the mouth is open (attack face)
+    int lid = shut ? 1 : 0; // v80: no half-closed attack eyes (v70-v79; user: the lid over the top of the eyes looked wrong)
     if (fd->dobj_toggle[0].index != 0)
         lid = 0;
     Fighter_SetVisGroupCurrent(fighter, 4, lid);
@@ -650,7 +650,17 @@ void OnFrame(GOBJ *fighter)
             fd->fighter_var.ft_var6 = 0;
     }
     else if (s == ST_TAILS)
+    { // v79: hold Tails above Sonic's hands every frame of the carry; Melee blends into a new move's animation over its
+      // first frames, which slid bone 62 (Tails) up from Sonic's feet, so Tails showed below him at the start
         fd->fighter_var.ft_var6 = 0;
+        JOBJ *tj = fd->bones[62].joint;
+        tj->trans.X = 0.0f;
+        tj->trans.Y = TAILS_PIVOT_Y;
+        tj->trans.Z = TAILS_PIVOT_Z;
+        tj->rot.X = 0.0f; tj->rot.Y = 0.0f; tj->rot.Z = 0.0f;
+        tj->scale.X = 1.0f; tj->scale.Y = 1.0f; tj->scale.Z = 1.0f;
+        JOBJ_SetMtxDirtySub(tj);
+    }
     if (fd->fighter_var.ft_var6 == 0)
     { // v77: the fly-off shrinks bone 62 to nothing; put its size back, or Tails' next carry, the Chaos Emerald (forward
       // tilt / smash) and the reticle, all on bone 62, came out tiny or invisible

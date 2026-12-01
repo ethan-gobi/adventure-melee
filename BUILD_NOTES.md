@@ -856,3 +856,10 @@ File: `builds/Melee - Sonic v78.iso` (only build kept; v77 deleted). Package `wo
 User: "add a better poster n everything for the banner stuff", then "I meant the player select screen stuff, revert the banner changes". A disc-banner (opening.bnr) picture had been drafted but never built into an ISO; it and its script were deleted.
 - Select-screen portrait, from -> to: the whole Sonic Adventure cover-art pose shrunk to fit (small in the middle of the panel) -> the same art at 196 px tall, cropped to 136x188 on his head, body and pointing glove, so it fills the panel like Melee's own portraits (`work/icons_v75/csp_big.png`). Seen on the select screen (`test_logs/v78_css_crop.png`).
 
+## v79-v80: Tails held above Sonic from the first frame, no half-closed attack eyes (2026-12-01)
+
+File: `builds/Melee - Sonic v80.iso` (only build kept; v78, v79 deleted). Package `work/sonic_package_v80.zip`: v78 with fighter code `ftFunction_v80.dat` (`PlSn_v80.dat`); model, animations and pictures unchanged (`PlSnNr_v77`, `PlSnAJ_v77`, v78 portrait).
+User (two screenshots): Tails showing under Sonic at the start of the up B; "its the eyes", "they're messed up" (the second screenshot: an attack with the half eyelid covering the top of his eyes).
+- Tails: Melee blends into a new move's animation over its first frames, so bone 62 (Tails) slid up from Sonic's feet at the start of the carry. OnFrame now holds bone 62 at Tails' place above Sonic's hands (and at full size) on every frame of the carry. Seen in game on v79: Tails above Sonic on the first frame (`test_logs/v79_tails_start.png`).
+- Eyes, from -> to: half-closed eyelids whenever the mouth is open on an attack (v70-v79) -> removed; eyes stay fully open on attacks. Blinks and shut eyes (asleep, dizzy, hit, knocked down) unchanged. Seen in game on v80: forward smash with open eyes (`test_logs/v80_face_sheet.png`).
+
