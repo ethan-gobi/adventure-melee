@@ -19,6 +19,7 @@ SLIPPI_DIR = os.path.join(os.environ["APPDATA"], "Slippi Launcher", "netplay")
 SLIPPI_PORT = 51447
 GECKO = True
 DUMP_FRAMES = False
+GAME_LOG = False
 WIN = (640, 528)   # game window size; tests that need a close look set a larger one
 OFFSCREEN = False  # open the game window off-screen (not minimized) so it can be captured  # save every rendered frame as PNG in the temp user folder
 DISABLE_CODES = []  # Slippi Dolphin code names to disable in the temp user folder only
@@ -103,6 +104,17 @@ class Session:
                     for k, v in (("EFBScale", "6"), ("InternalResolution", "3")):
                         set_ini(os.path.join(cfg, "GFX.ini"), "Settings", k, v)
                 print("game window kept behind other windows", flush=True)
+            if GAME_LOG:
+                # game's own OSReport/panic text -> <temp home>/Logs/dolphin.log
+                cfg = os.path.join(self.console._get_dolphin_home_path(), "Config")
+                os.makedirs(cfg, exist_ok=True)
+                lg = os.path.join(cfg, "Logger.ini")
+                set_ini(lg, "Options", "WriteToFile", "True")
+                set_ini(lg, "Options", "Verbosity", "4")
+                for k in ("OSREPORT", "OSREPORT_HLE", "MI", "BOOT"):
+                    set_ini(lg, "Logs", k, "True")
+                self.game_log = os.path.join(self.console._get_dolphin_home_path(), "Logs", "dolphin.log")
+                print("game log ->", self.game_log, flush=True)
             if DUMP_FRAMES:
                 cfg = os.path.join(self.console._get_dolphin_home_path(), "Config")
                 os.makedirs(cfg, exist_ok=True)

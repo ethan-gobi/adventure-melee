@@ -1,7 +1,7 @@
 # Builds a new versioned ISO: clean Melee copy + m-ex + the Sonic fighter package.
 # Usage: powershell -File build_iso.ps1 -Version v01 -Package C:\adventure-melee\work\sonic_package_v01.zip
 # Never overwrites an existing build and never touches base\Melee NTSC 1.02 clean.iso.
-param([Parameter(Mandatory)][string]$Version, [string]$Package, [switch]$NoFighter, [switch]$NoIcon, [string]$SoundBank, [string]$IconPng, [string]$EmblemPng)
+param([Parameter(Mandatory)][string]$Version, [string]$Package, [switch]$NoFighter, [switch]$NoIcon, [string]$SoundBank, [string]$IconPng, [string]$EmblemPng, [string]$CloudDat, [string]$CloudCsp, [string]$CloudStock)
 . C:\adventure-melee\scripts\mex_common.ps1
 $out = "C:\adventure-melee\builds\Melee - Sonic $Version.iso"
 if (Test-Path $out) { throw "Build already exists, refusing to overwrite: $out" }
@@ -139,6 +139,42 @@ try {
     "icons: $($icons.Count); Sonic icon at X=$($icon.X) Y=$($icon.Y)"
 
     }
+    }
+    if ($CloudDat) {
+        # v86: Cloud (KH2) as Marth's 6th costume. New file PlMsCl.dat; Marth's five costumes, PlMs.dat and his
+        # portraits/stock icons are not changed (the new entry gets copies of costume 0's image objects).
+        Add-Type -AssemblyName System.Drawing
+        $resC = Mex-Prop 'ImageResource'
+        if (-not $resC.AddFile('PlMsCl.dat', [IO.File]::ReadAllBytes($CloudDat))) { "note: AddFile returned false (file may already exist)" }
+        $marthF = $fighters | Where-Object { $_.NameText -eq 'Marth' } | Select-Object -First 1
+        $c0 = $marthF.Costumes[0]
+        $ct = $MexAsm.GetType('mexTool.Core.MEXCostume')
+        $nc = [Activator]::CreateInstance($ct)
+        $nc.FileName = 'PlMsCl.dat'; $nc.ModelSymbol = 'PlyMars5KCl_Share_joint'; $nc.MaterialSymbol = 'PlyMars5KCl_Share_matanim_joint'; $nc.VisibilityIndex = 0
+        foreach ($pair in @(@('CSP', $CloudCsp), @('Icon', $CloudStock))) {
+            $fld = $ct.GetField($pair[0], $BF); $src = $fld.GetValue($c0.PSObject.BaseObject)
+            if (-not $src) { "costume 0 has no $($pair[0])"; continue }
+            $hashB = [BitConverter]::ToString((New-Object Security.Cryptography.MD5CryptoServiceProvider).ComputeHash($src.ImageData.ImageData))
+            $ki = $src.ImageData; $kt = $src.TlutData
+            if ($pair[1]) { $src.ImageData = $null; $src.TlutData = $null }
+            $cp = Copy-Obj $src
+            $src.ImageData = $ki; $src.TlutData = $kt
+            if ($pair[1]) {
+                $iw = [int]$ki.Width; $ih = [int]$ki.Height
+                $bmpC = New-Object System.Drawing.Bitmap($iw, $ih, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+                $grC = [System.Drawing.Graphics]::FromImage($bmpC); $grC.InterpolationMode = 'HighQualityBicubic'
+                $imC = [System.Drawing.Image]::FromFile($pair[1]); $grC.DrawImage($imC, 0, 0, $iw, $ih); $grC.Dispose(); $imC.Dispose()
+                $bdC = $bmpC.LockBits((New-Object System.Drawing.Rectangle(0, 0, $iw, $ih)), 'ReadOnly', [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+                $byC = New-Object byte[] ($iw * $ih * 4); [System.Runtime.InteropServices.Marshal]::Copy($bdC.Scan0, $byC, 0, $byC.Length); $bmpC.UnlockBits($bdC); $bmpC.Dispose()
+                $cp.EncodeImageData($byC, $iw, $ih, [HSDRaw.GX.GXTexFmt]::RGB5A3, [HSDRaw.GX.GXTlutFmt]::RGB5A3)
+                "Cloud $($pair[0]): $iw x $ih from $($pair[1]) (Marth's is $($ki.Format))"
+            }
+            $fld.SetValue($nc, $cp)
+            $hashA = [BitConverter]::ToString((New-Object Security.Cryptography.MD5CryptoServiceProvider).ComputeHash($fld.GetValue($c0.PSObject.BaseObject).ImageData.ImageData))
+            "Marth costume 0 $($pair[0]) unchanged: $($hashB -eq $hashA)"
+        }
+        $marthF.Costumes.Add($nc)
+        "Marth costumes: $($marthF.Costumes.Count) (last: $($nc.FileName) $($nc.ModelSymbol))"
     }
     $progress = [System.ComponentModel.ProgressChangedEventHandler] { param($s, $e) }
     Mex-Static 'PrepareSave' @($progress)

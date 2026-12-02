@@ -276,6 +276,22 @@ class Runner:
                     self.say("START did not start the match; picking again")
                     picked = {1: False, 2: False}
                     on_target_since = {1: None, 2: None}
+                elif picked[1] and picked[2] and getattr(self, "costume_target", None) and any(
+                        self.m.u8(0x803F0E08 + 0x24 * (p - 1) + 1) != n for p, n in self.costume_target.items()) \
+                        and time.time() - self.picked_time > 0.5:
+                    # cycle the costume with Y (coin placed on the character) until the slot's costume byte is the target
+                    port, want = next((p, n) for p, n in self.costume_target.items() if self.m.u8(0x803F0E08 + 0x24 * (p - 1) + 1) != n)
+                    cc = c1 if port == 1 else c2
+                    have = self.m.u8(0x803F0E08 + 0x24 * (port - 1) + 1)
+                    if not hasattr(self, "_y_pulse"):
+                        self._y_pulse = Pulse(hold=0.15, gap=0.35)
+                        self._y_tries = 0
+                    if self._y_pulse.ready() and self._y_tries < 20:
+                        self._y_tries += 1
+                        self.say(f"port {port}: costume {have} -> want {want}: Y")
+                        self._y_pulse.fire(lambda: cc.press_button(enums.Button.BUTTON_Y))
+                    self._y_pulse.apply()
+                    self.picked_time = time.time() - 0.3
                 elif picked[1] and picked[2] and time.time() - self.picked_time > 0.8 and pulse.ready():
                     slots = [self.m.read(0x803F0E08 + 0x24 * i, 4).hex() for i in range(2)]
                     self.say("both picked, slot bytes", slots, "-> START")
