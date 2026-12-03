@@ -1002,3 +1002,21 @@ File: `builds/Melee - Sonic v98.iso`. Package `work/cloud_package_v98.zip`: only
 - Unverified: how the slower aerials look and feel in game by eye; whether acting again only from frame 42-54 feels too
   slow; the bone-0 box positions only checked by the hit test, not seen with hitbox display; announcer name call,
   results screen, endings, Kirby hat, sword trail length against the 12-unit blade (all still open from before).
+
+## v99-v102: Cloud's own specials (Anchor Plant, Shoulder Charge, Pole Vault, Coat Parry) and Resolve (2026-12-03)
+
+User: "now do the specials and do everything actually and give him limit", then "just make your own limit".
+Read as: build all four approved specials (the set approved earlier with "yeah do that set"). The Smash Ultimate Limit
+gauge stays declined; Resolve below is this mod's own meter with different rules (see below). Not done from the first
+pitch (cut when the set was approved, still cut): the sword left in the stage as a wall, a ledge sword grab on Pole Vault,
+a real grab on Shoulder Charge (it carries with light hits instead).
+
+### Code (`fighter_code/cloud.c`, MexTK + Zig as for Sonic, appended to PlCd.dat with `append_dat_root.py`)
+- The state table keeps Marth's 32 rows at 341-372, because Marth's own code enters his counter states by number. New
+  states 341-350; 351-368 stay Marth's (no longer reached); 369/371 (counter catch) stay Marth's; 370/372 (counter hit)
+  are replaced. Down B keeps Marth's own entry functions (no override). Marth's code uses fighter_var 1 only (checked by
+  disassembling 0x80136000-0x80139800), so Cloud's code uses 2-7.
+- v99 (test build): Marth's 32 rows only, nothing else -> same actions and frames as v98 in `tests/specials_test.py`
+  (Fox 13.37% in both; the runs drift apart by one frame of input timing after f753). Proves the code hook on Cloud.
+- v100 (test build): the four specials. Down B wrapped Marth's counter in a call through a pointer and did nothing in game;
+  v101 dropped the wrapper.

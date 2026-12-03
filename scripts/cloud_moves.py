@@ -269,6 +269,146 @@ build_move("Dair", "AttackAirLw", "AttackS4", 58, [(0, 0), (8, 8), (14, 12), (20
            iasa=DAIR_IASA, aerial=(2, 36), trail=DAIR_TRAIL, sfx=DAIR_SFX, layer=True, bend=dair_bend, blend_out=40)
 
 
+# ---------------------------------------------------------------- v101 specials: animations
+# Each special slot gets an animation chained from pieces of Marth's own motions on this skeleton. segs: (out frame from,
+# out frame to, source action, source frame at from, source frame at to); a piece that starts on a different source than
+# the one before cross-fades from the previous piece's last pose over XF frames. bend(f): extra upper-body pitch.
+SPECIAL_ANIMS = {}
+_SRC = {}
+XF = 3
+
+
+def build_anim(label, action, T, segs, layer=False, bend=None, blend_in=2, blend_out=None):
+    def pose(f, seg):
+        o0, o1, name, s0, s1 = seg
+        src = _SRC.setdefault(name, Src(name))
+        s = s0 if o1 == o0 else s0 + (s1 - s0) * (f - o0) / float(o1 - o0)
+        return frame(src, s, layer, None, bend(f) if bend else None)
+
+    frames = []
+    for f in range(T + 1):
+        k = max(i for i, sg in enumerate(segs) if sg[0] <= f or i == 0)
+        v = pose(f, segs[k])
+        if k > 0 and segs[k][2] != segs[k - 1][2] and f < segs[k][0] + XF:
+            v = blend(pose(segs[k - 1][1], segs[k - 1]), v, smooth(f, segs[k][0], segs[k][0] + XF))
+        if f < blend_in:
+            v = blend(FALL, v, smooth(f, 0, blend_in))
+        if blend_out and f > blend_out:
+            v = blend(v, FALL, smooth(f, blend_out, T))
+        frames.append(v)
+    b = Built(action, frames)
+    A.append(b)
+    SPECIAL_ANIMS[label] = b
+
+
+def ramp(deg, f0, f1, back=None):
+    """upper-body pitch forward/down by deg, eased in over f0-f1 (and out over back=(f2, f3))"""
+    def g(f):
+        a = deg * smooth(f, f0, f1)
+        if back:
+            a -= deg * smooth(f, *back)
+        return L.Rx(a)
+    return g
+
+
+# Anchor Plant: Shield Breaker's wind-up and lunge (0-8) into the stab, the blade pitched down into the floor in front,
+# held, then the lunge's recovery
+AP_BEND = 24
+build_anim("AP stab", "SpecialNStart", 32, [(0, 9, "SpecialNEnd", 0, 8), (9, 20, "SpecialNEnd", 8, 22), (20, 32, "SpecialNEnd", 26, 34)],
+           bend=ramp(AP_BEND, 5, 9, back=(20, 30)))
+build_anim("AP planted", "SpecialNLoop", 4, [(0, 4, "SpecialNEnd", 14, 14)], bend=ramp(AP_BEND, -2, -1), blend_in=0)
+# vault: Marth's forward flip (his double jump), sped up
+build_anim("AP vault", "SpecialNEnd", 22, [(0, 22, "JumpAerialF", 2, 40)], blend_in=3)
+# in the air: the air lunge with the upper body pitched down so the blade points below him
+build_anim("AP air", "SpecialAirNStart", 50, [(0, 7, "SpecialAirNEnd", 0, 8), (7, 50, "SpecialAirNEnd", 14, 26)], layer=True,
+           bend=ramp(60, 3, 8))
+# Shoulder Charge: the lunge's wind-up over the 12 startup frames, then the extended thrust held through the dash
+build_anim("SC", "SpecialS1", 40, [(0, 12, "SpecialNEnd", 0, 9), (12, 40, "SpecialNEnd", 9, 26)])
+build_anim("SC air", "SpecialAirS1", 40, [(0, 12, "SpecialAirNEnd", 0, 8), (12, 40, "SpecialAirNEnd", 8, 8)], layer=True)
+# end: an upward cut out of the thrust (the first Dancing Blade swing's rising half), then recovery
+build_anim("SC end", "SpecialS2Hi", 30, [(0, 3, "SpecialS1", 5, 9), (3, 30, "SpecialS1", 9, 30)])
+build_anim("SC end air", "SpecialAirS2Hi", 30, [(0, 3, "SpecialS1", 5, 9), (3, 30, "SpecialS1", 9, 30)], layer=True)
+# Pole Vault: the air lunge pitched straight down (stab below), then the forward flip as he springs off the sword
+build_anim("PV", "SpecialHi", 40, [(0, 6, "SpecialAirNEnd", 0, 8), (6, 9, "SpecialAirNEnd", 8, 10), (9, 40, "JumpAerialF", 4, 44)],
+           layer=True, bend=ramp(80, 2, 6, back=(9, 14)))
+build_anim("PV air", "SpecialAirHi", 40, [(0, 6, "SpecialAirNEnd", 0, 8), (6, 9, "SpecialAirNEnd", 8, 10), (9, 40, "JumpAerialF", 4, 44)],
+           layer=True, bend=ramp(80, 2, 6, back=(9, 14)))
+# Coat Parry: a low duck past the attacker (his spot dodge), then up again
+build_anim("Parry", "SpecialLwHit", 22, [(0, 22, "EscapeN", 0, 28)])
+build_anim("Parry air", "SpecialAirLwHit", 22, [(0, 22, "EscapeN", 0, 28)], layer=True)
+
+
+def check_specials():
+    for label, b in SPECIAL_ANIMS.items():
+        rows = []
+        for f in range(b.T + 1):
+            W = b.solved[f][0]
+            g = W[GRIP][:3, 3]
+            d = W[BLADE][:3, 3] - g
+            d = d / np.linalg.norm(d)
+            t = g + d * SWORD_REACH
+            rows.append(f"{f + 1}:{math.degrees(math.atan2(d[1], d[2])):+.0f}/({t[1]:.0f},{t[2]:+.0f},x{t[0]:+.0f})")
+        print(f"{label} [{b.actions[0]}] T{b.T}:\n  " + " ".join(rows))
+
+
+# ---------------------------------------------------------------- v99 specials: hitbox scripts for the special slots
+# The code (fighter_code/cloud.c) times the states; these scripts give the hits. Game frames, 1-based. Hit numbers are the
+# ones approved for the set; the rest (carry hits, sizes, end hit numbers not in that table) are this file's own.
+def sound(sid):
+    return cmd("Sound Effect", Behavior=1, Volume=127, Panning=64, **{"SFX ID": sid})
+
+
+def body_state(v):
+    return cmd("Set Body Collision State", **{"Body State": v})
+
+
+SC_CARRY = dict(dmg=2, ang=30, bkb=0, kbg=100, wdsk=40)
+
+
+def carry(id, bone, off):
+    c = SC_CARRY
+    return Hit(id, bone, c["dmg"], BIG, c["ang"], c["bkb"], c["kbg"], off=off, wdsk=c["wdsk"], elem=3)
+
+
+def special_scripts(raw_cmds):
+    T_ON, T_OFF = raw_cmds["trail_on"], raw_cmds["trail_off"]
+
+    def seq(items):
+        items = sorted(items, key=lambda x: x[0])
+        out, cur = b"", 1
+        for f, b in items:
+            if f != cur:
+                out += L.at(f)
+                cur = f
+            out += b
+        return out + L.END
+
+    hits = lambda hs: b"".join(h.bytes() for h in hs)
+    s = {}
+    # Anchor Plant: stab into the floor in front, 9% f9-12, angle 80 (BKB 40, KBG 70)
+    s["SpecialNStart"] = seq([(7, T_ON), (8, sound(158)),
+                              (9, hits([btip(0, 9, 80, 40, 70), bmid(1, 9, 80, 40, 70)])), (13, L.CLEAR), (14, T_OFF)])
+    s["SpecialNLoop"] = seq([])                                      # planted (projectile block added later)
+    # vault over the sword: 6% kick f3-8, angle 60 (BKB 40, KBG 60), his body
+    s["SpecialNEnd"] = seq([(3, hits([body(0, 6, 60, 40, 60, 7, 5)])), (9, L.CLEAR)])
+    # in the air: downward stab 10% angle 290 (BKB 20, KBG 70) from the plunge (f7) on
+    s["SpecialAirNStart"] = seq([(6, T_ON), (7, sound(158) + hits([btip(0, 10, 290, 20, 70), bmid(1, 10, 290, 20, 70)]))])
+    # Shoulder Charge: light carry hits every 4 frames from f13 while he dashes (the code ends the dash by f38)
+    sc = [(12, T_ON), (13, sound(158))]
+    for f in range(13, 41, 4):
+        sc.append((f, L.CLEAR + hits([carry(0, 0, (0, 8, 6)), carry(1, BLADE, (0, 0, 0))])))
+    s["SpecialS1"] = s["SpecialAirS1"] = seq(sc)
+    # ... then the final hit, 8% angle 40 (BKB 50, KBG 80)
+    s["SpecialS2Hi"] = s["SpecialAirS2Hi"] = seq([(1, hits([body(0, 8, 40, 50, 80, 8, 7), bmid(1, 8, 40, 50, 80)])),
+                                                 (4, L.CLEAR), (6, T_OFF)])
+    # Pole Vault: stab below 7% f6-9 sending up (angle 90, BKB 50, KBG 50), then 4% on the way up f10-20 (80, 40, 50)
+    s["SpecialHi"] = s["SpecialAirHi"] = seq([(5, T_ON), (6, sound(158) + hits([body(0, 7, 90, 50, 50, -3, 3), btip(1, 7, 90, 50, 50)])),
+                                             (10, L.CLEAR + hits([body(0, 4, 80, 40, 50, 9, 2)])), (21, L.CLEAR + T_OFF)])
+    # Coat Parry: no counter-hit; intangible while he slips past (f1-6, as Marth's counter f1-5)
+    s["SpecialLwHit"] = s["SpecialAirLwHit"] = seq([(1, body_state(2) + sound(158)), (7, body_state(0))])
+    return s
+
+
 def check():
     for label, b in OUT.items():
         hits = {g for f0, f1, _ in PLAN[label]["events"] for g in range(f0, f1 + 1)}
@@ -353,6 +493,8 @@ if __name__ == "__main__":
     mode = sys.argv[1]
     if mode == "check":
         check()
+    elif mode == "check_specials":
+        check_specials()
     elif mode == "build":
         aj_in, pl_in, aj_out, pl_out, report = sys.argv[2:7]
         tmp_pl = pl_out + ".tmp"
@@ -367,6 +509,8 @@ if __name__ == "__main__":
         for label, plan in PLAN.items():
             for act in plan["actions"]:
                 scripts[act] = make_script(plan, raw_cmds)
+        specials = special_scripts(raw_cmds)
+        scripts.update(specials)
         log = []
         extend_reach(tmp_pl, set(scripts), log)
         install_scripts(tmp_pl, pl_out, scripts)
