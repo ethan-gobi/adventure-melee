@@ -32,7 +32,7 @@ STEPS = {
     "pv": (6, 349, 140, lambda k, tw: ((0.5, 1.0) if k < 2 else None, [B.BUTTON_B] if k < 2 else [])),
     "parry": (16, 369, 120, None),   # P1 starts down B, Fox walks in and jabs into it
     "absorb": (45, 342, 110, None),  # P1 plants the sword and holds; Fox turns to him and fires lasers
-    "armor": (11, 14, 90, None),     # right after absorb (three absorbed lasers fill Resolve): Fox forward tilts him twice
+    "armor": (14, 14, 90, None),    # right after absorb (absorbed lasers fill Resolve): Fox walks up and jabs three times
 }
 
 
@@ -89,7 +89,7 @@ def main():
                 elif aid == 14 and fid in (14, 0, 1, 2) or (aid == 14 and settle > 60):
                     settle += 1
                     if settle > 8:
-                        t_start, seq, fox_dmg, p1_dmg, last = frames, [], 0.0, 0.0, None
+                        t_start, seq, fox_dmg, p1_dmg, last, fseq = frames, [], 0.0, 0.0, None, []
                         x0_side = 1 if dx > 0 else -1
                 else:
                     settle += 1
@@ -109,12 +109,12 @@ def main():
                     elif 24 <= k < 76 and k % 8 < 2:
                         c2.press_button(B.BUTTON_B)                          # laser
                 elif name == "armor":
-                    if k < 1:
-                        c2.tilt_analog(MAIN, 0.25 if dx > 0 else 0.75, 0.5)  # Fox turns to face Cloud (a small tilt: no dash)
-                    elif 10 <= k < 14:
-                        c2.tilt_analog(MAIN, 0.2 if dx > 0 else 0.8, 0.5); c2.press_button(B.BUTTON_A)   # forward tilt
-                    elif 50 <= k < 54:
-                        c2.tilt_analog(MAIN, 0.2 if dx > 0 else 0.8, 0.5); c2.press_button(B.BUTTON_A)   # and again
+                    if abs(dx) > 8 and k < 70 and fid in (14, 15, 16, 17, 18, 20):
+                        c2.tilt_analog(MAIN, 0.3 if dx > 0 else 0.7, 0.5)    # Fox walks up to Cloud (which also turns him)
+                    elif k in (12, 13, 40, 41, 70, 71):
+                        c2.press_button(B.BUTTON_A)                          # jab, three times
+                    if k in (11, 39, 69):
+                        print(f"  armor k{k}: dx {dx:.1f} Fox facing {'right' if f.facing else 'left'} state {fid} | P1 state {aid} {p1p:.1f}%", flush=True)
                 else:   # parry: down B first, then Fox walks in and jabs (counter window opens a few frames in)
                     if k < 2:
                         c1.tilt_analog(MAIN, 0.5, 0.0); c1.press_button(B.BUTTON_B)
@@ -124,6 +124,8 @@ def main():
                         c2.press_button(B.BUTTON_A)
                 if not seq or seq[-1][0] != aid:
                     seq.append((aid, k))
+                if name == "armor" and (not fseq or fseq[-1][0] != fid):
+                    fseq.append((fid, k))
                 if pct_prev is not None and 341 <= aid <= 372 and stock == stock_prev and pct > pct_prev:
                     fox_dmg += pct - pct_prev
                 if p1_prev is not None and p1p > p1_prev:
@@ -135,7 +137,7 @@ def main():
                     ok = any(s == first for s, _ in seq)
                     results[name] = ok
                     print(f"{name}: {'OK ' if ok else 'MISSING'} states {' '.join(f'{s}@{kk}' for s, kk in seq)} | Fox +{fox_dmg:.1f}% "
-                          f"| P1 +{p1_dmg:.1f}% | Fox side {'same' if side == x0_side else 'SWAPPED'} | P1 x {ax:.1f} y {float(a.position.y):.1f}",
+                          f"| P1 +{p1_dmg:.1f}% {'Fox states ' + ' '.join(f'{s}@{kk}' for s, kk in fseq) if name == 'armor' else ''}| Fox side {'same' if side == x0_side else 'SWAPPED'} | P1 x {ax:.1f} y {float(a.position.y):.1f}",
                           flush=True)
                     ni, t_start, settle = ni + 1, None, 0
             pct_prev, p1_prev, stock_prev = pct, p1p, stock

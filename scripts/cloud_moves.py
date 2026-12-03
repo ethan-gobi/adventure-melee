@@ -143,15 +143,17 @@ def smooth(f, f0, f1):
     return x * x * (3 - 2 * x)
 
 
-def frame(src, s, layer, turn=None, bend=None):
-    """one output frame at source time s. layer: ground move (air hips/legs from Fall, upper body keeps its world turn)"""
+def frame(src, s, layer, turn=None, bend=None, base=None):
+    """one output frame at source time s. layer: ground move (air hips/legs from Fall, or from base, upper body keeps its
+    world turn)"""
+    base = FALL if base is None else base
     v = src.at(s)
     v[1] = L.rest[1][:6].copy()                       # no root motion
     if not layer and bend is None:
         out = v
     else:
         Ws = world(v)
-        out = [FALL[i].copy() if (layer and i not in UPPER) else v[i].copy() for i in range(L.NB)]
+        out = [base[i].copy() if (layer and i not in UPPER) else v[i].copy() for i in range(L.NB)]
         Wn = world(out)
         R21 = Ws[UPPER_ROOT][:3, :3]
         if bend is not None:
@@ -278,12 +280,12 @@ _SRC = {}
 XF = 3
 
 
-def build_anim(label, action, T, segs, layer=False, bend=None, blend_in=2, blend_out=None):
+def build_anim(label, action, T, segs, layer=False, bend=None, blend_in=2, blend_out=None, base=None):
     def pose(f, seg):
         o0, o1, name, s0, s1 = seg
         src = _SRC.setdefault(name, Src(name))
         s = s0 if o1 == o0 else s0 + (s1 - s0) * (f - o0) / float(o1 - o0)
-        return frame(src, s, layer, None, bend(f) if bend else None)
+        return frame(src, s, layer or base is not None, None, bend(f) if bend else None, base)
 
     frames = []
     for f in range(T + 1):
@@ -313,10 +315,14 @@ def ramp(deg, f0, f1, back=None):
 
 # Anchor Plant: Shield Breaker's wind-up and lunge (0-8) into the stab, the blade pitched down into the floor in front,
 # held, then the lunge's recovery
-AP_BEND = 24
+# v104: standing legs (his idle stance) under the lunge's upper body, pitched down so the blade goes into the floor in
+# front (v101-v103 kept the lunge's legs too, and with the pitch he lay flat on the floor while planted)
+STAND = Src("Wait1").at(0)
+STAND[1] = L.rest[1][:6].copy()
+AP_BEND = int(os.environ.get("AP_BEND", "40"))
 build_anim("AP stab", "SpecialNStart", 32, [(0, 9, "SpecialNEnd", 0, 8), (9, 20, "SpecialNEnd", 8, 22), (20, 32, "SpecialNEnd", 26, 34)],
-           bend=ramp(AP_BEND, 5, 9, back=(20, 30)))
-build_anim("AP planted", "SpecialNLoop", 4, [(0, 4, "SpecialNEnd", 14, 14)], bend=ramp(AP_BEND, -2, -1), blend_in=0)
+           bend=ramp(AP_BEND, 5, 9, back=(20, 30)), base=STAND)
+build_anim("AP planted", "SpecialNLoop", 4, [(0, 4, "SpecialNEnd", 14, 14)], bend=ramp(AP_BEND, -2, -1), blend_in=0, base=STAND)
 # vault: Marth's forward flip (his double jump), sped up
 build_anim("AP vault", "SpecialNEnd", 22, [(0, 22, "JumpAerialF", 2, 40)], blend_in=3)
 # in the air: the air lunge with the upper body pitched down so the blade points below him
