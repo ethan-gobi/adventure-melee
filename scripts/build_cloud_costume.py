@@ -39,7 +39,11 @@ from HSDRaw.Common import HSD_PEDesc, PIXEL_PROCESS_ENABLE, RENDER_MODE, TOBJ_FL
 from HSDRaw.Tools import POBJ_Generator  # noqa: E402
 
 src_dat, smd_path, tex_dir, out_dat, preview_obj = sys.argv[1:6]
-SWORD_REACH = float(sys.argv[6]) if len(sys.argv) > 6 else 19.6    # grip to tip, Melee units. v89: full KH2 size (was 11.5; Marth's blade: 9.6)
+SWORD_REACH = float(sys.argv[6]) if len(sys.argv) > 6 else 10.5    # grip to tip, Melee units. v94: 19.6 -> 10.5, where Marth's
+                                                                    # tip hitboxes end (bone 76 + 4.69 + radius 3.9 = 10.4 from the grip)
+# v94: the sword uses its own copy of the metal texture with the cloth wrap's painted shadows taken out
+# (scripts/clean_sword_texture.py); the body keeps the original
+TEX_PATHS = {"sword_texture001.png": "C:/adventure-melee/work/cloud/sword/texture001_sword.png"}
 
 # ---------------------------------------------------------------- Marth skeleton
 f = HSDRawFile(src_dat)
@@ -209,7 +213,7 @@ for mat, cs in tris:
         if mat == "texture003.png" and not (u_ > 0.58 and v_ > 0.64) and max(c[0][1] for c in cs) < -5:
             continue        # v89: cloth wrapped on the blade removed (user: "remove the stitches"); 162 triangles. The metal
                             # blade under it (texture001) is closed below the guard; hilt wrap and grip are kept
-        sword.setdefault(mat, []).extend((A @ c[0], A @ c[1], c[2]) for c in cs)
+        sword.setdefault("sword_" + mat if "sword_" + mat in TEX_PATHS else mat, []).extend((A @ c[0], A @ c[1], c[2]) for c in cs)
         continue
     for c, b in zip(cs, bones):
         q = place_point(b, c[0])
@@ -260,7 +264,7 @@ _tex_cache = {}
 
 
 def material(tex_name):
-    img = Image.open(os.path.join(tex_dir, tex_name)).convert("RGBA")
+    img = Image.open(TEX_PATHS.get(tex_name, os.path.join(tex_dir, tex_name))).convert("RGBA")
     px = np.array(img, dtype=np.uint8)
     bgra = np.ascontiguousarray(px[..., [2, 1, 0, 3]])
     m = clone(template_mobj)
