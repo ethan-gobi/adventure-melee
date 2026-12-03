@@ -1003,7 +1003,7 @@ File: `builds/Melee - Sonic v98.iso`. Package `work/cloud_package_v98.zip`: only
   slow; the bone-0 box positions only checked by the hit test, not seen with hitbox display; announcer name call,
   results screen, endings, Kirby hat, sword trail length against the 12-unit blade (all still open from before).
 
-## v99-v102: Cloud's own specials (Anchor Plant, Shoulder Charge, Pole Vault, Coat Parry) and Resolve (2026-12-03)
+## v99-v104: Cloud's own specials (Anchor Plant, Shoulder Charge, Pole Vault, Coat Parry) and Resolve (2026-12-03)
 
 User: "now do the specials and do everything actually and give him limit", then "just make your own limit".
 Read as: build all four approved specials (the set approved earlier with "yeah do that set"). The Smash Ultimate Limit
@@ -1020,3 +1020,76 @@ a real grab on Shoulder Charge (it carries with light hits instead).
   (Fox 13.37% in both; the runs drift apart by one frame of input timing after f753). Proves the code hook on Cloud.
 - v100 (test build): the four specials. Down B wrapped Marth's counter in a call through a pointer and did nothing in game;
   v101 dropped the wrapper.
+- v101 (test build): down B on Marth's own entries. The test's Fox jabbed before the catch window opened; the test now has
+  Cloud press down B first and Fox jab into it.
+- v102 (test build): absorb bubble on blade bone 76, 5 along, radius 7: Cloud still took 12.6% from Fox's lasers (the
+  bubble sat too low on the blade). v103: bone 75 (the grip), 0 along, radius 12 -> 0% taken.
+- v103 (test build): captures showed Cloud lying flat on the floor while planted (Shield Breaker's deep lunge plus the
+  upper-body pitch). v104: legs from his idle stance (Wait1 frame 0), only the upper body bends 40 degrees, so the blade
+  points about 38 degrees down with the tip about 3 below the floor and about 9 in front.
+
+### Specials, from -> to (read from PlCd.dat, byte copies of Marth's, before the change)
+| Input | From (Marth's) | To (Cloud's own) |
+|---|---|---|
+| Neutral B | Shield Breaker: chargeable stab, 7% uncharged to 28% charged, angle 361 | Anchor Plant: stab into the floor in front, 9% on frames 9-12, angle 80, BKB 40, KBG 70. Hold B: planted up to 90 frames with an absorb bubble on the grip (radius 12). Let go: vault (forward 1.2, up 2.6) with a 6% kick (angle 60) on frames 3-8. In the air: a falling stab, 10% angle 290 (falls up to speed 4.0); landing with B held plants him, otherwise 16 frames of landing lag. |
+| Side B | Dancing Blade: 4 presses, 4% -> 5% -> 6/10/12% -> 10/14% or 3% hits + 5% | Shoulder Charge: 12 frames of startup, then a dash at speed 1.9 for 14 frames (holding B: up to 26), 2% carry hits every 4 frames (angle 30, KBG 100, fixed knockback 40), ending in an 8% hit (angle 40, BKB 50, KBG 80). In the air: once per airtime, 12 frames of landing lag. |
+| Up B | Dolphin Slash: rising slash, 13% / 10% / 6% | Pole Vault: stab below him, 7% on frames 6-9 (angle 90, BKB 50, KBG 50), then a spring upward (rise speed 3.4, slowing by 0.14 a frame, drift 0.8) with a 4% hit on frames 10-20; helpless fall, 20 frames of landing lag. |
+| Down B | Counter: catch window, then a 7% counter-strike | Coat Parry: Marth's catch window kept; a caught hit puts Cloud behind the attacker (up to 60 units, at least 6 past them, never off the floor's ends) facing them, intangible frames 1-6, free to act from frame 10 (22 frames in all). No counter-strike. Against no floor behind the attacker he turns in place. |
+
+### Resolve (this mod's own meter; Smash Ultimate's Limit stays declined)
+- 3 notches. One for each: a Coat Parry that catches a hit, a projectile absorbed by the planted sword, the last hit of
+  Shoulder Charge landing. Nothing else fills it; no timer; it does not power up any special.
+- Full: Cloud flashes (Marth's counter color) every 120 frames, and the next hit he takes meets 120 units of knockback
+  armor (as Yoshi's double jump). That hit spends Resolve. A lost stock empties it.
+
+### Animations (all from Marth's own motions in PlCdAJ.dat, re-timed and chained in `scripts/cloud_moves.py`)
+| Move (slot) | Source |
+|---|---|
+| Anchor Plant stab (SpecialNStart) | Shield Breaker end 0-8, 8-22, 26-34 over 32 frames; idle legs; upper body bent 40 degrees on frames 5-9, back up on 20-30 |
+| Planted (SpecialNLoop) | Shield Breaker end frame 14, held; idle legs |
+| Vault (SpecialNEnd) | forward double jump 2-40 over 22 frames |
+| Air stab (SpecialAirNStart) | air Shield Breaker end 0-8, then 14-26; upper body bent 60 degrees |
+| Shoulder Charge (SpecialS1 / air) | Shield Breaker end 0-9 over 12 frames, then 9-26 (air: held at 8) |
+| Charge end (SpecialS2Hi / air) | Dancing Blade 1, 5-30 |
+| Pole Vault (SpecialHi / air) | air Shield Breaker end 0-10, then forward double jump 4-44; upper body bent 80 degrees on frames 2-6 |
+| Coat Parry (SpecialLwHit / air) | spot dodge 0-28 over 22 frames |
+
+### Tests (v104)
+- `tests/cloud_specials_test.py` (new; Cloud against a standing Fox, P1 and Fox action IDs and damage logged), v104:
+
+| Step | Cloud's states | Result |
+|---|---|---|
+| Anchor Plant tap | 341 | Fox +9% |
+| Anchor Plant held | 341 -> 342 (f16) -> 343 vault (f47) | vault on letting go |
+| Air stab | 344 -> 342 -> 343 | Fox +14.1%, planted on landing |
+| Pole Vault | 349 -> 35 (helpless) -> 43 (landing) | Fox +10.6% |
+| Absorb | planted 16-82 while Fox (facing him) fires lasers | Cloud +0% (v102: +12.6%) |
+| Armor (right after Absorb) | Fox walks up and jabs twice | 1st jab: +4%, Cloud stays standing (armor); 2nd jab: DamageN (spent) |
+| Shoulder Charge tap / held | 345 -> 347 (f34 / f49) | Fox +12.9% / +15.1% |
+| Air Shoulder Charge | 346 -> 348 -> 42 landing | runs past Fox (+0%) |
+| Coat Parry | 369 -> 370 (f10) -> 14 (f42) | Cloud 0%, ends on Fox's other side |
+
+- Captures (`CAPTURE=1`, not in git): planted pose standing with the blade in the floor in front (v104), air stab plants
+  next to Fox. Capture runs show frames a few later than labelled (blocking input), and the held steps sometimes miss.
+- One absorb run vaulted at frame 30 instead of 82 (not seen again in three runs; cause not found).
+- Files in v104 (34, as before): only PlCd.dat and PlCdAJ.dat differ from v98, both equal to the package.
+- `tests/soak_test.py` (now takes CLOUD, and side B added to its move list), Cloud for 3 minutes against Fox, a move from
+  the list every 40 frames: 7167 frames (2 minutes) of play in the 3-minute run, no stall or crash.
+- Sonic (`tests/tails_cancel_test.py`): same as v90/v93 (shield cancel in the carry -> FALLING at once, Tails flies off
+  to (74.7, 181)).
+- Aerials (`tests/aerial_hits_test.py`, unchanged code since v98): neutral, forward, back, down air hit Fox (+9-12%). Up air
+  first missed all 12 tries: the test's up air input on the ground came out as up smash, which sent Fox to the ledge,
+  and the test never brought him back. The test now has Fox climb up from the ledge (and takes a move list as a 4th
+  argument); up air then hit (+9%, +5%).
+- Resolve armor seen in two runs (absorb then armor, Fox turned to face Cloud before firing): first jab +4% with Cloud
+  still standing, second jab -> DamageN. In a run where Fox fired while facing away, nothing was absorbed and the first
+  jab already knocked him back (as it should with Resolve empty).
+
+### Still unverified
+- The Resolve flash (Marth's counter color every 120 frames) by eye; libmelee cannot read the meter itself, only its effect.
+- Resolve from a Coat Parry catch or from Shoulder Charge's last hit (the code paths exist; only the absorb path was tested).
+- The absorb bubble takes energy projectiles only (as Ness's); physical ones (Link's arrows, items) pass through. Not
+  tested with either.
+- Pole Vault grabbing a ledge, Coat Parry at a ledge (the turn-in-place case), Coat Parry against a projectile.
+- The animations by eye in motion (only still captures so far), the look of the vault and of Shoulder Charge.
+- A match against a real CPU (the soak test is scripted inputs against an idle Fox), Kirby copying neutral B.

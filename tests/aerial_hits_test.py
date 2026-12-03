@@ -31,7 +31,7 @@ def main():
         if not r.go_to_match(p1, runner.vanilla_css_pos(enums.Character.FOX)):
             print("RESULT: FAIL (menus)"); return
         c1, c2 = r.s.c1, r.s.c2
-        names = list(STATE)
+        names = sys.argv[4].split(",") if len(sys.argv) > 4 else list(STATE)
         ni, ti, t_start, hit, came = 0, 0, None, {}, {}
         pct_prev, stock_prev, fox_jump = None, None, 0
         frames, t0 = 0, time.time()
@@ -51,6 +51,8 @@ def main():
             fx = float(f.position.x)
             if fid in (12, 13):
                 c2.tilt_analog(MAIN, 0.5, 0.0)
+            elif fid == 253 and frames % 4 < 2:   # hanging on the ledge (sent there by an up smash): climb back up
+                c2.tilt_analog(MAIN, 0.0 if fx > 0 else 1.0, 0.5)
             elif fid in (14, 15, 16, 17, 18, 20) and abs(fx) > 10:
                 c2.tilt_analog(MAIN, 0.25 if fx > 0 else 0.75, 0.5)
             elif fid == 14 or 0 < fox_jump < 7:
@@ -59,6 +61,8 @@ def main():
             else:
                 fox_jump = 0
             pct, stock = float(f.percent), int(f.stock)
+            if pct_prev is not None and pct > pct_prev:
+                print(f"  [{frames}] {name}: Fox {pct_prev:.0f} -> {pct:.0f}% while P1 act {aid}, Fox act {fid}", flush=True)
             if pct_prev is not None and aid == STATE[name] and (pct > pct_prev or stock < stock_prev):
                 hit.setdefault(name, f"try {ti + 1} {TRIES[ti]}: Fox +{pct - pct_prev if stock == stock_prev else 99:.0f}%")
             pct_prev, stock_prev = pct, stock

@@ -104,10 +104,12 @@ def main():
                 elif name == "absorb":
                     if k < 80:
                         c1.press_button(B.BUTTON_B)
-                    if k < 1:
+                    if k < 20 and f.facing != (dx < 0) and fid in (14, 15, 16, 17, 20):
                         c2.tilt_analog(MAIN, 0.25 if dx > 0 else 0.75, 0.5)  # Fox turns to face Cloud (a small tilt: no dash)
                     elif 24 <= k < 76 and k % 8 < 2:
                         c2.press_button(B.BUTTON_B)                          # laser
+                    if os.environ.get("TRACE") == "1" and k in (20, 30, 50, 70):
+                        print(f"  absorb k{k}: P1 {aid} hitlag {getattr(a, 'hitlag_left', '?')} | Fox {fid} facing {'R' if f.facing else 'L'} dx {dx:.1f}", flush=True)
                 elif name == "armor":
                     if abs(dx) > 8 and k < 70 and fid in (14, 15, 16, 17, 18, 20):
                         c2.tilt_analog(MAIN, 0.3 if dx > 0 else 0.7, 0.5)    # Fox walks up to Cloud (which also turns him)

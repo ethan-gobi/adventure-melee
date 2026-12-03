@@ -1,6 +1,6 @@
 """Soak test for the out-of-memory crash: a long match with Sonic doing a rotating list of moves every 40 frames.
 Reports the frame count, any stall (no frames for 10 s = crash/hang) and what was used last.
-Usage: python soak_test.py "<iso>" <P1: SONIC or libmelee name> <output prefix> [seconds, default 600]
+Usage: python soak_test.py "<iso>" <P1: SONIC, CLOUD or libmelee name> <output prefix> [seconds, default 600]
 """
 import sys
 import time
@@ -17,6 +17,7 @@ SEQ = [("jab", lambda c: c.press_button(B.BUTTON_A)), ("ftilt", lambda c: (c.til
        ("homing", lambda c: c.press_button(B.BUTTON_B)), ("jump", lambda c: c.press_button(B.BUTTON_X)), ("tails", lambda c: (c.press_button(B.BUTTON_B), c.tilt_analog(MAIN, 0.5, 1.0))),
        ("crouch", lambda c: c.tilt_analog(MAIN, 0.5, 0.0)), ("shield", lambda c: c.press_button(B.BUTTON_R)), ("grab", lambda c: c.press_button(B.BUTTON_Z)),
        ("spindash", lambda c: (c.press_button(B.BUTTON_B), c.tilt_analog(MAIN, 0.5, 0.0))), ("taunt", lambda c: c.press_button(B.BUTTON_D_UP)),
+       ("sideb", lambda c: (c.press_button(B.BUTTON_B), c.tilt_analog(MAIN, 1.0, 0.5))),
        ("walk", lambda c: c.tilt_analog(MAIN, 0.2, 0.5)), ("walk", lambda c: c.tilt_analog(MAIN, 0.8, 0.5))]
 
 
@@ -26,7 +27,8 @@ def main():
     harness.DISABLE_CODES = ["$Required: Slippi Online"]
     harness.OFFSCREEN = True
     r = runner.Runner(iso, prefix)
-    target = (harness.SONIC_CSS_X, harness.SONIC_CSS_Y) if p1 == "SONIC" else runner.vanilla_css_pos(enums.Character[p1])
+    target = ((harness.SONIC_CSS_X, harness.SONIC_CSS_Y) if p1 == "SONIC" else (harness.CLOUD_CSS_X, harness.CLOUD_CSS_Y) if p1 == "CLOUD"
+              else runner.vanilla_css_pos(enums.Character[p1]))
     try:
         r.start()
         if not r.go_to_match(target, runner.vanilla_css_pos(enums.Character.FOX)):
