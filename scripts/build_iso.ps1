@@ -1,7 +1,7 @@
-# Builds a new versioned ISO: clean Melee copy + m-ex + the Sonic fighter package.
+# Builds a new versioned ISO: clean Melee copy + m-ex + the Sonic fighter package (+ Cloud's package from v91).
 # Usage: powershell -File build_iso.ps1 -Version v01 -Package C:\adventure-melee\work\sonic_package_v01.zip
 # Never overwrites an existing build and never touches base\Melee NTSC 1.02 clean.iso.
-param([Parameter(Mandatory)][string]$Version, [string]$Package, [switch]$NoFighter, [switch]$NoIcon, [string]$SoundBank, [string]$IconPng, [string]$EmblemPng, [string]$CloudDat, [string]$CloudCsp, [string]$CloudStock)
+param([Parameter(Mandatory)][string]$Version, [string]$Package, [switch]$NoFighter, [switch]$NoIcon, [string]$SoundBank, [string]$IconPng, [string]$EmblemPng, [string]$CloudDat, [string]$CloudCsp, [string]$CloudStock, [string]$CloudPackage, [string]$CloudIconPng)
 . C:\adventure-melee\scripts\mex_common.ps1
 $out = "C:\adventure-melee\builds\Melee - Sonic $Version.iso"
 if (Test-Path $out) { throw "Build already exists, refusing to overwrite: $out" }
@@ -175,6 +175,45 @@ try {
         }
         $marthF.Costumes.Add($nc)
         "Marth costumes: $($marthF.Costumes.Count) (last: $($nc.FileName) $($nc.ModelSymbol))"
+    }
+    if ($CloudPackage) {
+        # v91: Cloud (KH2 model) as his own fighter, a plain clone of Marth (his package from mex_export_marth.ps1, renamed
+        # by make_cloud_package.py). Installed after Sonic so Sonic's fighter index and sound bank index stay as they were.
+        $oeC = $MexAsm.GetType('System.ObjectExtensions')
+        function Copy-ObjC($o) { $o = $o.PSObject.BaseObject; ($oeC.GetMethods($BF) | Where-Object { $_.Name -eq 'Copy' -and $_.IsGenericMethod } | Select-Object -First 1).MakeGenericMethod($o.GetType()).Invoke($null, [object[]]@($o)) }
+        $ftC = $MexAsm.GetType('mexTool.Core.MEXFighter')
+        $ftC.GetMethod('InstallFighterFromFile', $BF).Invoke($null, @($CloudPackage))
+        $cloud = $fighters | Where-Object { $_.NameText -eq 'Cloud' } | Select-Object -First 1
+        if (-not $cloud) { throw 'Cloud was not installed' }
+        "Cloud internal index: " + $fighters.IndexOf($cloud) + "  files: $($cloud.FighterDataPath), $($cloud.AnimFile)  costumes: $($cloud.Costumes.Count)"
+        $marthC = $fighters | Where-Object { $_.NameText -eq 'Marth' } | Select-Object -First 1
+        $kfC = $cloud.GetType().GetField('KirbyCostumes', $BF)
+        $srcKC = $kfC.GetValue($marthC.PSObject.BaseObject); $dstKC = $kfC.GetValue($cloud.PSObject.BaseObject)
+        if ($dstKC.Count -eq 0) { foreach ($kc in $srcKC) { $dstKC.Add((Copy-ObjC $kc)) } }
+        "Kirby hat entries: Marth $($srcKC.Count), Cloud $($dstKC.Count)"
+        $iconsC = Mex-Field 'FighterIcons'
+        $srcIC = $iconsC | Where-Object { $_.Fighter.NameText -eq 'Marth' } | Select-Object -First 1
+        $royC = $iconsC | Where-Object { $_.Fighter.NameText -eq 'Roy' } | Select-Object -First 1
+        $imgC = $srcIC.Image; $srcIC.Image = $null
+        $iconC = Copy-ObjC $srcIC
+        $iconC.Image = Copy-ObjC $imgC
+        $srcIC.Image = $imgC
+        $iconC.Fighter = $cloud
+        $iconC.X = $royC.X + ($royC.X - $srcIC.X); $iconC.Y = $royC.Y      # right of Roy, in the Ganondorf / Young Link column
+        $iconC.StartX = $iconC.X; $iconC.StartY = $iconC.Y
+        if ($CloudIconPng) {
+            Add-Type -AssemblyName System.Drawing
+            $tdC = $iconC.Image.ImageData; $wC = [int]$tdC.Width; $hC = [int]$tdC.Height
+            $bmpI = New-Object System.Drawing.Bitmap($wC, $hC, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+            $grI = [System.Drawing.Graphics]::FromImage($bmpI); $grI.InterpolationMode = 'HighQualityBicubic'
+            $imI = [System.Drawing.Image]::FromFile($CloudIconPng); $grI.DrawImage($imI, 0, 0, $wC, $hC); $grI.Dispose(); $imI.Dispose()
+            $bdI = $bmpI.LockBits((New-Object System.Drawing.Rectangle(0, 0, $wC, $hC)), 'ReadOnly', [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+            $byI = New-Object byte[] ($wC * $hC * 4); [System.Runtime.InteropServices.Marshal]::Copy($bdI.Scan0, $byI, 0, $byI.Length); $bmpI.UnlockBits($bdI); $bmpI.Dispose()
+            $iconC.Image.EncodeImageData($byI, $wC, $hC, [HSDRaw.GX.GXTexFmt]::RGB5A3, [HSDRaw.GX.GXTlutFmt]::RGB5A3)
+            "Cloud icon image: $wC x $hC from $CloudIconPng"
+        }
+        $iconsC.Add($iconC.PSObject.BaseObject)
+        "Cloud icon at X=$($iconC.X) Y=$($iconC.Y); icons: $($iconsC.Count)"
     }
     $progress = [System.ComponentModel.ProgressChangedEventHandler] { param($s, $e) }
     Mex-Static 'PrepareSave' @($progress)

@@ -345,7 +345,7 @@ def main():
     harness.DUMP_FRAMES = '--dump' in sys.argv
     harness.OFFSCREEN = '--capture' in sys.argv
     r = Runner(iso, prefix)
-    p1_target = (harness.SONIC_CSS_X, harness.SONIC_CSS_Y) if p1 == "SONIC" else vanilla_css_pos(enums.Character[p1])
+    p1_target = (harness.SONIC_CSS_X, harness.SONIC_CSS_Y) if p1 == "SONIC" else (harness.CLOUD_CSS_X, harness.CLOUD_CSS_Y) if p1 == "CLOUD" else vanilla_css_pos(enums.Character[p1])
     result = "FAIL"
     try:
         r.start()

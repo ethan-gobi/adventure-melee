@@ -24,6 +24,7 @@ WIN = (640, 528)   # game window size; tests that need a close look set a larger
 OFFSCREEN = False  # open the game window off-screen (not minimized) so it can be captured  # save every rendered frame as PNG in the temp user folder
 DISABLE_CODES = []  # Slippi Dolphin code names to disable in the temp user folder only
 SONIC_CSS_X, SONIC_CSS_Y = -29.0, 4.5  # v76: left end of the bottom row, left of Pichu (v1-v75: 27.2, 4.5, right of Roy)
+CLOUD_CSS_X, CLOUD_CSS_Y = 27.35, 4.5   # v91: Cloud's own icon, right of Roy (icon X 24.85, Y -1.2)
 
 # libmelee does not know m-ex fighter IDs; map unknown ones instead of crashing and remember them.
 UNKNOWN_CHARACTER_IDS = []
