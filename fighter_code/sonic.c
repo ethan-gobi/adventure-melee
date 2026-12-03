@@ -432,6 +432,72 @@ void Tails_Anim(GOBJ *fighter)
     }
 }
 
+// v90: Tails flies off after any early end of the carry (shield cancel, landing, ledge grab, getting hit; user: "make
+// tails fly off when sonic cancels his up b pre-emptively as well"). Same path as the end of the carry animation
+// (sonic_moves.py _tails_pos/_tails_spin): over TAILS_RELEASE frames up 140t^2+20t and forward 80t, pitching -25t degrees,
+// tails spinning 52 degrees a frame. Runs as Accessory_Persist, which comes after the new state's animation has posed the
+// bones and before the joint matrices are rebuilt, so the values written here are the ones drawn (v75-v80 wrote them from
+// OnFrame, where the animation overwrote them).
+#define DEG2RAD 0.017453293f
+static void Mtx_InvAffine(float (*m)[4], float (*o)[4])
+{
+    float a = m[0][0], b = m[0][1], c = m[0][2], d = m[1][0], e = m[1][1], f = m[1][2], g = m[2][0], h = m[2][1], k = m[2][2];
+    float A = e * k - f * h, B = -(d * k - f * g), C = d * h - e * g;
+    float det = a * A + b * B + c * C;
+    float r = (det != 0.0f) ? 1.0f / det : 0.0f;
+    o[0][0] = A * r; o[0][1] = -(b * k - c * h) * r; o[0][2] = (b * f - c * e) * r;
+    o[1][0] = B * r; o[1][1] = (a * k - c * g) * r; o[1][2] = -(a * f - c * d) * r;
+    o[2][0] = C * r; o[2][1] = -(a * h - b * g) * r; o[2][2] = (a * e - b * d) * r;
+    for (int i = 0; i < 3; i++)
+        o[i][3] = -(o[i][0] * m[0][3] + o[i][1] * m[1][3] + o[i][2] * m[2][3]);
+}
+
+void Tails_Flyoff(GOBJ *fighter)
+{
+    FighterData *fd = fighter->userdata;
+    int n = fd->fighter_var.ft_var6;
+    if (n <= 0 || n > TAILS_RELEASE)
+    {
+        fd->fighter_var.ft_var6 = 0;
+        fd->cb.Accessory_Persist = 0;
+        return;
+    }
+    fd->fighter_var.ft_var6 = n + 1;
+    float t = (float)n / (float)TAILS_RELEASE;
+    float p[3] = {0.0f, TAILS_PIVOT_Y + 140.0f * t * t + 20.0f * t, TAILS_PIVOT_Z + 80.0f * t};
+    float pitch = -25.0f * t * DEG2RAD;
+    JOBJ *body = fd->bones[62].joint; // child of the root: position in the fighter's own space
+    body->trans.X = p[0]; body->trans.Y = p[1]; body->trans.Z = p[2];
+    body->rot.X = pitch; body->rot.Y = 0.0f; body->rot.Z = 0.0f;
+    body->scale.X = 1.0f; body->scale.Y = 1.0f; body->scale.Z = 1.0f;
+    JOBJ_SetMtxDirtySub(body);
+    // tails on bone 60 (child of bone 42): local = inverse(world 42) * world 0 * (Rx(pitch) Ry(spin), p)
+    float spin = 52.0f * (float)(TAILS_FRAMES + n) * DEG2RAD;
+    float cp = cos(pitch), sp = sin(pitch), cs = cos(spin), ss = sin(spin);
+    float M[3][4] = {{cs, 0.0f, ss, p[0]}, {sp * ss, cp, -sp * cs, p[1]}, {-cp * ss, sp, cp * cs, p[2]}};
+    float (*W0)[4] = fd->bones[0].joint->rotMtx;
+    float (*W42)[4] = fd->bones[42].joint->rotMtx;
+    float I[3][4], T[3][4], L[3][4];
+    Mtx_InvAffine(W42, I);
+    for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 4; j++)
+        {
+            T[i][j] = I[i][0] * W0[0][j] + I[i][1] * W0[1][j] + I[i][2] * W0[2][j] + (j == 3 ? I[i][3] : 0.0f);
+        }
+    for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 4; j++)
+            L[i][j] = T[i][0] * M[0][j] + T[i][1] * M[1][j] + T[i][2] * M[2][j] + (j == 3 ? T[i][3] : 0.0f);
+    JOBJ *tails = fd->bones[60].joint;
+    tails->trans.X = L[0][3]; tails->trans.Y = L[1][3]; tails->trans.Z = L[2][3];
+    float s20 = -L[2][0];
+    if (s20 > 1.0f) s20 = 1.0f;
+    if (s20 < -1.0f) s20 = -1.0f;
+    tails->rot.Y = asin(s20);              // HSD joint rotation is Rz * Ry * Rx
+    tails->rot.X = atan2(L[2][1], L[2][2]);
+    tails->rot.Z = atan2(L[1][0], L[0][0]);
+    JOBJ_SetMtxDirtySub(tails);
+}
+
 void Tails_Phys(GOBJ *fighter)
 {
     FighterData *fd = fighter->userdata;
@@ -665,7 +731,22 @@ void OnFrame(GOBJ *fighter)
     // v81: Tails shows only in the up B state; the animation (SpecialHiCatch) holds him above Sonic and flies him off at
     // the end. v75-v80 moved bone 62 from here, but the game resets untracked bones on every frame, so in the fall after the
     // carry Tails was drawn at Sonic's feet (the user's screenshot); only the scale stuck, which is reset below.
-    int tails_vis = (s == ST_TAILS);
+    // v90: the carry ended early (before Tails lets go at TAILS_FRAMES) and not by a KO: Tails flies off (Tails_Flyoff)
+    if (s == ST_TAILS)
+        fd->fighter_var.ft_var6 = (fd->state_var.state_var1 <= TAILS_FRAMES) ? -1 : 0;
+    else if (fd->fighter_var.ft_var6 == -1)
+    {
+        fd->fighter_var.ft_var6 = 0;
+        if (s > 10) // 0-10 are the KO states
+        {
+            fd->fighter_var.ft_var6 = 1;
+            fd->cb.Accessory_Persist = Tails_Flyoff;
+            Tails_Flyoff(fighter);
+        }
+    }
+    else if (fd->fighter_var.ft_var6 > 0 && fd->cb.Accessory_Persist != Tails_Flyoff)
+        fd->fighter_var.ft_var6 = 0; // the callback was cleared (KO): stop showing Tails
+    int tails_vis = (s == ST_TAILS) || (fd->fighter_var.ft_var6 > 0);
     {
         JOBJ *sj = fd->bones[62].joint;
         if (sj->scale.X != 1.0f || sj->scale.Y != 1.0f || sj->scale.Z != 1.0f)

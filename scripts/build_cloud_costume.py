@@ -39,7 +39,7 @@ from HSDRaw.Common import HSD_PEDesc, PIXEL_PROCESS_ENABLE, RENDER_MODE, TOBJ_FL
 from HSDRaw.Tools import POBJ_Generator  # noqa: E402
 
 src_dat, smd_path, tex_dir, out_dat, preview_obj = sys.argv[1:6]
-SWORD_REACH = float(sys.argv[6]) if len(sys.argv) > 6 else 11.5    # grip to tip, Melee units (Marth's blade: 9.6)
+SWORD_REACH = float(sys.argv[6]) if len(sys.argv) > 6 else 19.6    # grip to tip, Melee units. v89: full KH2 size (was 11.5; Marth's blade: 9.6)
 
 # ---------------------------------------------------------------- Marth skeleton
 f = HSDRawFile(src_dat)
@@ -205,6 +205,10 @@ sword = {}      # texture -> [(KH2-through-A pos, KH2 normal through A, uv)]
 for mat, cs in tris:
     bones = [c[3][0][0] for c in cs]
     if all(b in SWORD for b in bones):
+        u_ = sum(c[2][0] for c in cs) / 3; v_ = sum(c[2][1] for c in cs) / 3
+        if mat == "texture003.png" and not (u_ > 0.58 and v_ > 0.64) and max(c[0][1] for c in cs) < -5:
+            continue        # v89: cloth wrapped on the blade removed (user: "remove the stitches"); 162 triangles. The metal
+                            # blade under it (texture001) is closed below the guard; hilt wrap and grip are kept
         sword.setdefault(mat, []).extend((A @ c[0], A @ c[1], c[2]) for c in cs)
         continue
     for c, b in zip(cs, bones):
@@ -240,8 +244,8 @@ def back_world(q):
     return BACK_GRIP + Rz @ Rx @ d
 
 
-BACK_TILT = 28.0
-BACK_GRIP = np.array([-2.0, 15.0, -1.6])
+BACK_TILT = 40.0 if SWORD_REACH > 15 else 28.0                 # v89: full-size blade tilted more and carried higher,
+BACK_GRIP = np.array([-2.0, 17.5 if SWORD_REACH > 15 else 15.0, -1.6])   # so its tip stays above the floor (was 28 deg, y 15)
 
 
 # ---------------------------------------------------------------- HSD objects
