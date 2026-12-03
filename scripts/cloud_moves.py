@@ -1,0 +1,384 @@
+"""Cloud's own aerials (v96).
+
+Usage: python cloud_moves.py check
+       python cloud_moves.py build <PlCdAJ in> <PlCd.dat in> <PlCdAJ out> <PlCd.dat out> <changes.md>
+
+v95 posed every frame from scratch (grip position + blade direction, two-bone IK) and looked wrong in game (user: "they
+all look horrible"). v96 builds each aerial from a sword swing Marth already has on this exact skeleton (the user's own
+disc), re-used for a different move:
+  - re-timed (piecewise-linear time warp, the game's own curves sampled between keys),
+  - ground moves get the air legs and hips of Marth's Fall pose; the upper body (waist joint 21 and everything under it)
+    keeps the swing's own world orientation, optionally turned (back air turns him round, down air bends him forward),
+  - root motion dropped (bone 1 at rest),
+  - blended in from and out to the Fall pose (quaternion slerp per joint),
+then gets its own hitboxes, frames, damage and angles. Hit frames are game frames (1-based): game frame f shows
+animation frame f-1.
+"""
+import math
+import os
+import struct
+import sys
+
+os.environ["ANIM_SKEL"] = "marth"
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import sonic_anim_lib as L  # noqa: E402
+from sonic_anim_lib import *  # noqa: E402,F401,F403
+from HSDRaw.Tools import FOBJ_Player  # noqa: E402
+
+L.RANGE = 1.0
+L.TRANS_BONES = (2, 4, 24, 68, 74)     # joints Marth's animations move (bone 1, the root motion, stays at rest)
+AJ_SRC = "C:/adventure-melee/work/cloud/v95/pkg/PlCdAJ.dat"   # Marth's animations, as in Cloud's v94 files
+
+SWORD_REACH = 12.0                     # v96: model's grip-to-tip length (v94/v95 10.5)
+GRIP, BLADE = 75, 76
+SIZE = 1000 / 256                      # Marth's sword hitbox radius
+TIP_OFF = round((SWORD_REACH - 1.76 - SIZE) * 256) / 256   # tip box ends at the tip (bone 76 is 1.76 up the blade)
+UPPER_ROOT = 21
+
+
+def desc(b):
+    out = {b}
+    for i in range(L.NB):
+        if L.parent[i] in out:
+            out.add(i)
+    return out
+
+
+UPPER = desc(UPPER_ROOT)
+CH = {"HSD_A_J_TRAX": 0, "HSD_A_J_TRAY": 1, "HSD_A_J_TRAZ": 2, "HSD_A_J_ROTX": 3, "HSD_A_J_ROTY": 4, "HSD_A_J_ROTZ": 5}
+_aj = FighterAJManager(File.ReadAllBytes(AJ_SRC))
+
+
+class Src:
+    def __init__(self, act):
+        sym = [s for s in _aj.GetAnimationSymbols() if s.endswith(f"ACTION_{act}_figatree")][0]
+        ft = HSDRawFile(_aj.GetAnimationData(sym)).Roots[0].Data
+        self.T = float(ft.FrameCount)
+        self.pl = {}
+        for i in range(ft.Nodes.Count):
+            for t in ft.Nodes[i].Tracks:
+                n = str(t.JointTrackType)
+                if n in CH:
+                    self.pl[(i, CH[n])] = FOBJ_Player(t.ToFOBJ())
+
+    def at(self, s):
+        s = min(max(float(s), 0.0), self.T)
+        out = []
+        for i, v in enumerate(L.rest):
+            v = v[:6].copy()
+            for c in range(6):
+                if (i, c) in self.pl:
+                    v[c] = self.pl[(i, c)].GetValue(s)
+            out.append(v)
+        return out
+
+
+def rot(v):
+    return L.mat((0, 0, 0, v[3], v[4], v[5], 1, 1, 1))[:3, :3]
+
+
+def world(vals):
+    W = []
+    for i, v in enumerate(vals):
+        m = L.mat((*v[:6], *L.rest[i][6:9]))
+        W.append(m if L.parent[i] < 0 else W[L.parent[i]] @ m)
+    return W
+
+
+def q_of(R):
+    w = math.sqrt(max(0.0, 1 + R[0, 0] + R[1, 1] + R[2, 2])) / 2
+    x = math.sqrt(max(0.0, 1 + R[0, 0] - R[1, 1] - R[2, 2])) / 2
+    y = math.sqrt(max(0.0, 1 - R[0, 0] + R[1, 1] - R[2, 2])) / 2
+    z = math.sqrt(max(0.0, 1 - R[0, 0] - R[1, 1] + R[2, 2])) / 2
+    x = math.copysign(x, R[2, 1] - R[1, 2]); y = math.copysign(y, R[0, 2] - R[2, 0]); z = math.copysign(z, R[1, 0] - R[0, 1])
+    q = np.array([w, x, y, z])
+    return q / np.linalg.norm(q)
+
+
+def R_of(q):
+    w, x, y, z = q
+    return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+                     [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                     [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+
+
+def slerp(a, b, t):
+    d = float(a @ b)
+    if d < 0:
+        b, d = -b, -d
+    if d > 0.9995:
+        q = a + (b - a) * t
+        return q / np.linalg.norm(q)
+    th = math.acos(d)
+    return (math.sin((1 - t) * th) * a + math.sin(t * th) * b) / math.sin(th)
+
+
+def blend(va, vb, t):
+    out = []
+    for a, b in zip(va, vb):
+        R = R_of(slerp(q_of(rot(a)), q_of(rot(b)), t))
+        out.append(np.array([*(a[:3] + (b[:3] - a[:3]) * t), *L.euler_zyx(R)]))
+    return out
+
+
+def set_rot(v, R):
+    v = v.copy()
+    v[3:6] = L.euler_zyx(R)
+    return v
+
+
+FALL = Src("Fall").at(0)
+FALL[1] = L.rest[1][:6].copy()
+
+
+def warp(pts, f):
+    for (o0, s0), (o1, s1) in zip(pts, pts[1:]):
+        if o0 <= f <= o1:
+            return s0 + (s1 - s0) * (f - o0) / float(o1 - o0)
+    return pts[-1][1]
+
+
+def smooth(f, f0, f1):
+    x = min(1.0, max(0.0, (f - f0) / float(f1 - f0)))
+    return x * x * (3 - 2 * x)
+
+
+def frame(src, s, layer, turn=None, bend=None):
+    """one output frame at source time s. layer: ground move (air hips/legs from Fall, upper body keeps its world turn)"""
+    v = src.at(s)
+    v[1] = L.rest[1][:6].copy()                       # no root motion
+    if not layer and bend is None:
+        out = v
+    else:
+        Ws = world(v)
+        out = [FALL[i].copy() if (layer and i not in UPPER) else v[i].copy() for i in range(L.NB)]
+        Wn = world(out)
+        R21 = Ws[UPPER_ROOT][:3, :3]
+        if bend is not None:
+            R21 = bend @ R21
+        out[UPPER_ROOT] = set_rot(out[UPPER_ROOT], Wn[L.parent[UPPER_ROOT]][:3, :3].T @ R21)
+    if turn is not None:                              # whole body turned about the vertical (bone 2 = hips and up)
+        out[2] = set_rot(out[2], turn @ rot(out[2]))
+    return out
+
+
+A, PLAN, OUT = [], {}, {}
+
+
+class Built:
+    def __init__(self, action, frames):
+        self.actions, self.T, self.keep = [action], len(frames) - 1, ()
+        self.solved = [(world(v), {i: tuple(v[i]) for i in range(L.NB)}) for v in frames]
+
+
+def build_move(label, action, src_name, T, pts, events, iasa, aerial, trail, sfx, layer=False, turn=None, bend=None,
+               blend_in=2, blend_out=None):
+    src = Src(src_name)
+    frames = []
+    for f in range(T + 1):
+        v = frame(src, warp(pts, f), layer, turn(f) if turn else None, bend(f) if bend else None)
+        if f < blend_in:
+            v = blend(FALL, v, smooth(f, 0, blend_in))
+        if blend_out and f > blend_out:
+            v = blend(v, FALL, smooth(f, blend_out, T))
+        frames.append(v)
+    b = Built(action, frames)
+    A.append(b)
+    OUT[label] = b
+    PLAN[label] = dict(label=label, actions=[action], total=T, events=events, iasa=iasa, aerial=aerial, trail=trail, sfx=sfx,
+                       src=src_name, pts=pts)
+
+
+def tip(id, dmg, ang, bkb, kbg):
+    return Hit(id, BLADE, dmg, SIZE, ang, bkb, kbg, off=(TIP_OFF, 0, 0), elem=3)
+
+
+def mid(id, dmg, ang, bkb, kbg):
+    return Hit(id, BLADE, dmg, SIZE, ang, bkb, kbg, elem=3)
+
+
+def arm(id, dmg, ang, bkb, kbg):
+    return Hit(id, 71, dmg, SIZE, ang, bkb, kbg, elem=3)
+
+
+# v97 (user: "swap nair and fair and make them slower but have more range same with dair"): the two swings traded
+# places, played about a third slower, with bigger hitboxes (radius 3.91 -> 4.69) that reach 0.8 past the blade tip.
+BIG = 1200 / 256
+
+
+def btip(id, dmg, ang, bkb, kbg):
+    return Hit(id, BLADE, dmg, BIG, ang, bkb, kbg, off=(TIP_OFF, 0, 0), elem=3)
+
+
+def bmid(id, dmg, ang, bkb, kbg):
+    return Hit(id, BLADE, dmg, BIG, ang, bkb, kbg, elem=3)
+
+
+def barm(id, dmg, ang, bkb, kbg):
+    return Hit(id, 71, dmg, BIG, ang, bkb, kbg, elem=3)
+
+
+# hit frames read from the blade path (check): fair's sword comes over his head to the front on 13-16, nair's rises
+# from the front (11-13) over him to behind (14-17), dair's comes over the top to straight below on 13-16
+FAIR_HITS = [(13, 16, [btip(0, 13, 45, 35, 80), bmid(1, 11, 45, 35, 75), barm(2, 10, 45, 35, 75)])]
+FAIR_IASA, FAIR_TRAIL, FAIR_SFX = 44, (11, 18), [(12, 158)]
+# the grip swings out 5-6 to the side as the blade passes in front of him (f9-11), so a 4th box on his body (bone 0:
+# side, up, forward) follows where the blade is seen: waist height in front, then up over him (v97 test: nair 0/12)
+def body(id, dmg, ang, bkb, kbg, up, fwd):
+    return Hit(id, 0, dmg, BIG, ang, bkb, kbg, off=(0, up, fwd), elem=3)
+
+
+NAIR_HITS = [(10, 11, [btip(0, 12, 70, 40, 75), bmid(1, 10, 60, 35, 70), barm(2, 9, 60, 35, 70), body(3, 10, 60, 35, 70, 6, 6)]),
+             (12, 13, [btip(0, 12, 70, 40, 75), bmid(1, 10, 60, 35, 70), barm(2, 9, 60, 35, 70), body(3, 10, 60, 35, 70, 12, 5)]),
+             (14, 17, [btip(0, 8, 70, 30, 60), bmid(1, 7, 70, 30, 60), barm(2, 6, 70, 30, 60), body(3, 6, 70, 30, 60, 16, 1)])]
+NAIR_IASA, NAIR_TRAIL, NAIR_SFX = 42, (10, 18), [(10, 158)]
+DAIR_HITS = [(13, 16, [bmid(0, 12, 280, 20, 90), btip(1, 11, 280, 25, 85), barm(2, 9, 361, 30, 70)])]
+DAIR_IASA, DAIR_TRAIL, DAIR_SFX = 54, (10, 16), [(12, 158)]
+
+
+# ------------------------------------------------------------------ Fair: Full Wheel (sword back over his head, then down in front)
+build_move("Fair", "AttackAirF", "SpecialAirS3Hi", 48, [(0, 0), (9, 10), (18, 17), (30, 30), (48, 46)],
+           FAIR_HITS,
+           iasa=FAIR_IASA, aerial=(2, 30), trail=FAIR_TRAIL, sfx=FAIR_SFX, blend_out=34)
+
+# ------------------------------------------------------------------ Nair: Rising Cleave (low in front, up over him, behind)
+build_move("Nair", "AttackAirN", "SpecialAirS2Hi", 46, [(0, 0), (6, 7), (15, 16), (22, 22), (46, 40)],
+           NAIR_HITS,
+           iasa=NAIR_IASA, aerial=(2, 30), trail=NAIR_TRAIL, sfx=NAIR_SFX, blend_out=32)
+
+# ------------------------------------------------------------------ Uair: Sky Pike (the straight-up thrust, legs in the air)
+build_move("Uair", "AttackAirHi", "AttackHi4", 40, [(0, 0), (4, 10), (7, 13), (14, 20), (40, 55)],
+           [(6, 8, [tip(0, 12, 85, 40, 80), mid(1, 10, 85, 35, 70), arm(2, 9, 85, 35, 70)]),
+            (9, 14, [tip(0, 7, 85, 30, 70), mid(1, 6, 85, 30, 70)])],
+           iasa=37, aerial=(2, 24), trail=(4, 9), sfx=[(6, 159)], layer=True, blend_out=26)
+
+
+# ------------------------------------------------------------------ Bair: Over-the-Shoulder Cut (front, up over his head, down behind)
+build_move("Bair", "AttackAirB", "SpecialAirS2Lw", 32, [(0, 21), (4, 25), (9, 33), (14, 36), (24, 40), (32, 40)],
+           [(6, 9, [tip(0, 13, 361, 30, 80), mid(1, 11, 361, 30, 70), arm(2, 10, 361, 30, 70)])],
+           iasa=29, aerial=(2, 22), trail=(4, 11), sfx=[(6, 159)], blend_in=3, blend_out=22)
+
+
+# ------------------------------------------------------------------ Dair: Ground Splitter (overhead chop, bent over, ends below him)
+def dair_bend(f):
+    return L.Rx(60 * smooth(f, 2, 10) - 60 * smooth(f, 30, 42))
+
+
+build_move("Dair", "AttackAirLw", "AttackS4", 58, [(0, 0), (8, 8), (14, 12), (20, 20), (34, 36), (58, 50)],
+           DAIR_HITS,
+           iasa=DAIR_IASA, aerial=(2, 36), trail=DAIR_TRAIL, sfx=DAIR_SFX, layer=True, bend=dair_bend, blend_out=40)
+
+
+def check():
+    for label, b in OUT.items():
+        hits = {g for f0, f1, _ in PLAN[label]["events"] for g in range(f0, f1 + 1)}
+        rows = []
+        for f in range(b.T + 1):
+            W = b.solved[f][0]
+            g = W[GRIP][:3, 3]
+            d = W[BLADE][:3, 3] - g
+            d = d / np.linalg.norm(d)
+            t = g + d * (1.76 + TIP_OFF)
+            mark = "*" if (f + 1) in hits else " "
+            rows.append(f"{f + 1}{mark}{math.degrees(math.atan2(d[1], d[2])):+4.0f}/({t[0]:+.0f},{t[1]:.0f},{t[2]:+.0f})")
+        feet = min(min(W[9][1, 3], W[16][1, 3]) for W, _ in b.solved)
+        print(f"{label} T{b.T} feet min {feet:.1f}:\n  " + " ".join(rows))
+        if label in os.environ.get("CHECK_DETAIL", "").split(","):   # mid box (bone 76) and arm box (bone 71), hit frames
+            for f in sorted(hits):
+                W = b.solved[f - 1][0]
+                p = lambda j: "({:+.0f},{:.0f},{:+.0f})".format(*W[j][:3, 3])
+                print(f"    {label} f{f}: mid {p(BLADE)} arm {p(71)} chest {p(21)}")
+
+
+def make_script(plan, raw_cmds):
+    items = []
+    ev = plan["events"]
+    for n, (f0, f1, hs) in enumerate(ev):
+        items.append((f0, 2, b"".join(h.bytes() for h in hs)))
+        nxt = ev[n + 1] if n + 1 < len(ev) else None
+        decays = nxt is not None and nxt[0] == f1 + 1 and {h.id for h in nxt[2]} >= {h.id for h in hs}
+        if not decays:
+            items.append((f1 + 1, 1, L.CLEAR))
+    items += [(plan["aerial"][0], 0, L.flag(1)), (plan["aerial"][1], 3, L.flag(0))]
+    items += [(plan["trail"][0], 0, raw_cmds["trail_on"]), (plan["trail"][1], 5, raw_cmds["trail_off"])]
+    for f_, sid in plan["sfx"]:
+        items.append((f_, 0, cmd("Sound Effect", Behavior=1, Volume=127, Panning=64, **{"SFX ID": sid})))
+    items.append((plan["iasa"], 4, L.IASA))
+    items.sort(key=lambda x: (x[0], x[1]))
+    out, cur = b"", 1
+    for f, _, b in items:
+        if f != cur:
+            out += L.at(f)
+            cur = f
+        out += b
+    return out + L.END
+
+
+REACH_SHIFT = 1.5     # v96: sword 10.5 -> 12.0, so every tip hitbox of his other sword moves goes out by the same 1.5
+
+
+def extend_reach(pl_path, skip, log):
+    """Push each tip hitbox on the blade (bone 76, offset along the blade over 2 units) out by REACH_SHIFT, in place
+    (same bytes except the Z-Offset field). The aerials (rewritten here) are skipped."""
+    raw = bytearray(open(pl_path, "rb").read())
+    acts = sa.load(pl_path)
+    base, _ = action_table(raw, pl_path)
+    seen = set()
+    for k, a in enumerate(acts):
+        if not a.name or a.name in skip or not a.data:
+            continue
+        loc = struct.unpack(">I", raw[base + k * 0x18 + 0x0C: base + k * 0x18 + 0x10])[0]
+        if loc == 0 or loc in seen:
+            continue
+        seen.add(loc)
+        for c in a.cmds:
+            if c["name"] != "Create Hitbox":
+                continue
+            b = bytearray(a.data[c["off"]:c["off"] + c["len"]])
+            pc = sa.parse(bytes(b))[0]
+            p = pc["params"]
+            if p["Bone"] != BLADE or p["Z-Offset"] <= 512:
+                continue
+            old = p["Z-Offset"]
+            new = old + int(round(REACH_SHIFT * 256))
+            sa.set_param(b, pc, "Z-Offset", new)
+            at_ = 0x20 + loc + c["off"]
+            assert bytes(raw[at_:at_ + c["len"]]) == a.data[c["off"]:c["off"] + c["len"]], a.name
+            raw[at_:at_ + c["len"]] = b
+            log.append(f"| {a.name} | {p['ID']} | {p['Damage']} | {old} ({old / 256:.2f}) | {new} ({new / 256:.2f}) |")
+    open(pl_path, "wb").write(raw)
+
+
+if __name__ == "__main__":
+    mode = sys.argv[1]
+    if mode == "check":
+        check()
+    elif mode == "build":
+        aj_in, pl_in, aj_out, pl_out, report = sys.argv[2:7]
+        tmp_pl = pl_out + ".tmp"
+        write_anims(A, aj_in, pl_in, aj_out, tmp_pl)
+        acts = {a.name: a for a in sa.load(pl_in) if a.name}
+        fa = acts["AttackAirF"]
+        _h = next(c for c in fa.cmds if c["name"] == "Create Hitbox")       # template: Marth's own aerial sword hitbox
+        L.Hit.templates["kick"] = fa.data[_h["off"]:_h["off"] + _h["len"]]
+        trails = [fa.data[c["off"]:c["off"] + c["len"]] for c in fa.cmds if c["name"] == "Sword Trail"]
+        raw_cmds = {"trail_on": trails[0], "trail_off": trails[1]}
+        scripts = {}
+        for label, plan in PLAN.items():
+            for act in plan["actions"]:
+                scripts[act] = make_script(plan, raw_cmds)
+        log = []
+        extend_reach(tmp_pl, set(scripts), log)
+        install_scripts(tmp_pl, pl_out, scripts)
+        os.remove(tmp_pl)
+        with open(report, "w") as f:
+            f.write(f"# v97 Cloud aerials (game frames). Tip offset {TIP_OFF:.2f} ({int(TIP_OFF * 256)}/256)\n\n"
+                    "| Move | Action | Source motion | Total | IASA | Hit frames | Hitbox | Damage | Angle | BKB | KBG | Bone | Offset | Size |\n"
+                    "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n")
+            for label, plan in PLAN.items():
+                for f0, f1, hs in plan["events"]:
+                    for h in hs:
+                        f.write(f"| {label} | {plan['actions'][0]} | {plan['src']} | {plan['total']} | {plan['iasa']} | {f0}-{f1} | {h.id} | {h.dmg} | {h.angle} | {h.bkb} | {h.kbg} | {h.bone} | {h.off[0]:.2f} | {h.size:.2f} |\n")
+            f.write("\n## Other sword moves: blade tip hitboxes pushed out 1.5 (sword 10.5 -> 12.0)\n\n| Action | ID | Damage | Z-Offset from | to |\n|---|---|---|---|---|\n")
+            f.write("\n".join(log) + "\n")
+        print("report", report, "| reach changes:", len(log))

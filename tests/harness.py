@@ -19,6 +19,7 @@ SLIPPI_DIR = os.path.join(os.environ["APPDATA"], "Slippi Launcher", "netplay")
 SLIPPI_PORT = 51447
 GECKO = True
 DUMP_FRAMES = False
+BLOCKING = False   # v96: True = the game waits for our input every frame (frame-exact captures)
 GAME_LOG = False
 WIN = (640, 528)   # game window size; tests that need a close look set a larger one
 OFFSCREEN = False  # open the game window off-screen (not minimized) so it can be captured  # save every rendered frame as PNG in the temp user folder
@@ -131,7 +132,7 @@ class Session:
             return real_popen(cmd, *a, **kw)
 
         self.console = melee.Console(path=SLIPPI_DIR, slippi_port=SLIPPI_PORT, tmp_home_directory=True,
-                                     fullscreen=False, save_replays=False, blocking_input=False,
+                                     fullscreen=False, save_replays=False, blocking_input=BLOCKING,
                                      disable_audio=True, setup_gecko_codes=GECKO, **getattr(self, 'console_kwargs', {}))
         self.c1 = melee.Controller(console=self.console, port=1, type=melee.ControllerType.STANDARD)
         self.c2 = melee.Controller(console=self.console, port=2, type=melee.ControllerType.STANDARD)

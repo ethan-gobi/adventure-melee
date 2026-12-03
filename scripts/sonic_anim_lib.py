@@ -28,7 +28,17 @@ from HSDRaw.Tools.Melee import FighterAJManager  # noqa: E402
 from HSDRaw.Tools import FOBJKey, FOBJFrameEncoder  # noqa: E402
 from HSDRaw.Common.Animation import HSD_Track, JointTrackType, GXInterpolationType  # noqa: E402
 
-BOUND = r"C:\adventure-melee\work\v10\PlSnNr_sonic_bound.json"
+SKEL = os.environ.get("ANIM_SKEL", "sonic")
+if SKEL == "marth":   # Marth's skeleton (Cloud, v95)
+    BOUND = "C:/adventure-melee/work/cloud/marth_bound.json"
+    ROOT, CHEST, HEAD = 2, 21, 60
+    FEET = (9, 10, 16, 17)
+    TRANS_BONES = (1, 2)
+else:
+    BOUND = r"C:\adventure-melee\work\v10\PlSnNr_sonic_bound.json"
+    ROOT, CHEST, HEAD = 2, 19, 39
+    FEET = (10, 11, 16, 17)
+    TRANS_BONES = (1, 2, 60, 61, 62)
 bd = json.load(open(BOUND))
 rest = [np.array(j[:9], dtype=float) for j in bd["joints"]]
 parent = [j[9] for j in bd["joints"]]
@@ -93,8 +103,8 @@ def euler_zyx(R):
     return math.atan2(R[2, 1], R[2, 2]), ry, math.atan2(R[1, 0], R[0, 0])
 
 
-LEGS = {"L": (7, 8, 10), "R": (13, 14, 16)}
-ARMS = {"L": (23, 24, 25), "R": (45, 46, 47)}
+LEGS = {"L": (7, 8, 10), "R": (13, 14, 16)} if SKEL != "marth" else {"L": (6, 7, 9), "R": (13, 14, 16)}
+ARMS = {"L": (23, 24, 25), "R": (45, 46, 47)} if SKEL != "marth" else {"L": (28, 29, 31), "R": (70, 71, 73)}
 RD = {}
 for s_, (th, sh, ft) in LEGS.items():
     RD["thigh" + s_] = unit(rest_W[sh][:3, 3] - rest_W[th][:3, 3])
@@ -106,7 +116,7 @@ for s_, (a, f, h) in ARMS.items():
 VEC_KEYS = list(RD.keys())
 DEFAULT = {"root": (0, 0, 0), "chest": (0, 0, 0), "head": (0, 0, 0), "hip": (0, 0, 0), "pivot": (0, 0, 0), "ground": 1.0, "move": 0.0, "fy": 1.0,
            "floor": 0.0, "up": 0.0,   # v61: floor = rest the lowest point of the whole body on the floor (lying poses); up = extra height after that
-           "footL": 0.0, "footR": 0.0,
+           "footL": 0.0, "footR": 0.0, "handL": (0, 0, 0), "handR": (0, 0, 0),   # v95: hand turn after the forearm (pitch, yaw, roll)
            "thighL": (0.10, -1, 0.22), "shinL": (0.06, -1, -0.22), "thighR": (-0.10, -1, -0.05), "shinR": (-0.06, -1, -0.30),
            "armL": (0.45, -1, -0.10), "foreL": (0.30, -1, 0.45), "armR": (-0.45, -1, -0.15), "foreR": (-0.30, -1, 0.40)}
 
@@ -127,6 +137,7 @@ def mirror(p):
     q["footL"], q["footR"] = p["footR"], p["footL"]
     for k in ("root", "chest", "head"):
         q[k] = (p[k][0], -p[k][1], -p[k][2])
+    q["handL"], q["handR"] = tuple(np.array(p["handR"]) * (1, -1, -1)), tuple(np.array(p["handL"]) * (1, -1, -1))
     q["hip"] = (-p["hip"][0], p["hip"][1], p["hip"][2])
     return q
 
@@ -189,7 +200,7 @@ def solve(p):
     """pose -> (world matrices, {bone: (tx,ty,tz,rx,ry,rz)})"""
     Rr = eul(p["root"])
     Dc = Rr @ eul(p["chest"])
-    D = {2: Rr, 19: Dc, 39: Dc @ eul(p["head"])}
+    D = {ROOT: Rr, CHEST: Dc, HEAD: Dc @ eul(p["head"])}
     for s_, (th, sh, ft) in LEGS.items():
         D[th] = Rr @ arc(RD["thigh" + s_], p["thigh" + s_])
         D[sh] = Rr @ arc(RD["shin" + s_], p["shin" + s_])
@@ -197,7 +208,7 @@ def solve(p):
     for s_, (a, f, h) in ARMS.items():
         D[a] = Dc @ arc(RD["arm" + s_], p["arm" + s_])
         D[f] = Dc @ arc(RD["fore" + s_], p["fore" + s_])
-        D[h] = D[f]
+        D[h] = D[f] @ eul(p["hand" + s_]) if np.any(p["hand" + s_]) else D[f]
 
     def run(hip):
         W, vals = [None] * NB, {}
@@ -207,7 +218,7 @@ def solve(p):
             if i in D:
                 local = np.linalg.inv(pw[:3, :3]) @ D[i] @ rest_W[i][:3, :3]
                 t = v[:3].copy()
-                if i == 2:
+                if i == ROOT:
                     t = t + np.linalg.inv(pw[:3, :3]) @ hip
                 e = euler_zyx(local)
                 vals[i] = (*t, *e)
@@ -224,7 +235,7 @@ def solve(p):
     W, vals = run(hip)
     g = float(p["ground"])
     if g > 0:
-        low = min(W[b][1, 3] - rest_W[b][1, 3] for b in (10, 11, 16, 17))
+        low = min(W[b][1, 3] - rest_W[b][1, 3] for b in FEET)
         hip = hip + np.array([0.0, -low * g, 0.0])
         W, vals = run(hip)
     fl, up = float(p.get("floor", 0.0)), float(p.get("up", 0.0))
@@ -303,7 +314,7 @@ def write_anims(anims, aj_in, pl_in, aj_out, pl_out):
                     continue
                 chans = list(zip(*[fr[bi] for fr in frames]))
                 for ci, tt in enumerate(TT):
-                    if ci < 3 and bi not in (1, 2, 60, 61, 62):
+                    if ci < 3 and bi not in TRANS_BONES:
                         continue
                     if bi == 1 and ci != 2:
                         continue

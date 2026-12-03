@@ -71,8 +71,9 @@ def main():
                 if k == 8:
                     if btn == "A":
                         c.press_button(B.BUTTON_A)
-                    else:
-                        c.tilt_analog(CST, *stick)
+                    else:   # v96: forward/back relative to where P1 faces (v95 run: a forward air came out as a back air)
+                        fx = stick[0] if a.facing else 1.0 - stick[0]
+                        c.tilt_analog(CST, fx, stick[1])
                 if k > 70 and aid == 14:
                     results.append(f"{name}: Fox +{float(f.percent) - pct0:.1f}%")
                     print(results[-1], flush=True)
@@ -81,7 +82,12 @@ def main():
             if r.crashed:
                 print("RESULT: CRASH"); return
         print("P1 actions:", " ".join(seq))
-        print("RESULT:", "OK" if i == len(AIRS) else f"INCOMPLETE ({i} aerials)")
+        want = {"nair": 65, "fair": 66, "bair": 67, "uair": 68, "dair": 69}
+        seen = {int(x.split("@")[0]) for x in seq}
+        missing = [n for n, a_ in want.items() if a_ not in seen]
+        dmg = sum(1 for x in results if not x.endswith("+0.0%"))
+        ok = i == len(AIRS) and not missing and dmg >= 3
+        print("RESULT:", "OK" if ok else f"FAIL (aerials done {i}, states missing {missing}, aerials that did damage {dmg})")
     finally:
         r.stop()
 

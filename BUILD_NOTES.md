@@ -927,3 +927,78 @@ User: "none of the aerials work properly", "nerf his sword height", "his sword h
 - Blade texture: the cloth wrap's shadows were painted into the metal texture (dark diagonal bands where the wrap had been; the wrap geometry was removed in v89). The sword now uses its own copy of the texture (`scripts/clean_sword_texture.py` -> `work/cloud/sword/texture001_sword.png`): inside the blade's UV area each shadowed pixel is brightened to the plain metal around it on its row; near-black holes and slots are kept. 15,330 of 24,457 blade pixels changed. The body keeps the original texture. Model file 533,108 -> 599,156 bytes (the extra texture).
 - Tests: v94 Cloud aerials as above, match loads, no error; Marth's, Young Link's and Sonic's 30 files in v94 identical to v93.
 Not verified: the cleaned blade and the shorter sword seen in game by eye (checked on the texture and by the build numbers only); the guard (the round part above the grip) is in the same texture area and came out a little lighter.
+
+## v95: Cloud's first own aerials (built, rejected) (2026-12-02)
+
+Built, not kept (ISO deleted). User asked "give him new arieals". Five new aerials posed frame by frame from scratch
+(`scripts/cloud_moves.py`, v95 version kept at `work/cloud/v95/cloud_moves_v95.py`; `scripts/sonic_anim_lib.py` gained
+`ANIM_SKEL=marth` for Marth's skeleton and hand-turn pose keys, Sonic's output checked unchanged: PlSnAJ byte-identical to
+v82, PlSn identical to the v82a stage). In game every aerial did 0% in `tests/aerials_test.py` (Marth's v94: 4/10/13), and
+the user: "they all look horrible". Causes found: the sword swung through the depth axis (off the 2D plane), stiff
+upper body with untouched joints at bind pose, hitboxes only on the blade and placed high.
+
+## v96: Cloud's aerials rebuilt from real sword swings; sword 10.5 -> 12.0 (2026-12-02)
+
+File: `builds/Melee - Sonic v96.iso`. Package `work/cloud_package_v96.zip` (PlCd/PlCdAJ from `scripts/cloud_moves.py`,
+model `work/cloud/PlMsCl_v96.dat`; v94 model kept as `PlMsCl_v94.dat`).
+User: "they all look horrible", "make the sword slightly bigger too and fix the animations".
+- Animations: each aerial now starts from a sword swing Marth already has on this exact skeleton (the user's disc),
+  used for a different move: re-timed, root motion dropped, ground moves get Marth's Fall hips and legs while the upper
+  body (joint 21 down) keeps the swing's world orientation (down air bent forward 60 degrees), blended in from and out
+  to the Fall pose. Source motions: forward air = air Dancing Blade 2 up, neutral air = air Dancing Blade 3 up, up air
+  = up smash, back air = air Dancing Blade 2 down (the cut from in front, over his head, down behind), down air =
+  forward smash bent over (overhead chop that ends under him).
+- Aerial frame data and hitboxes, from (Marth's, v94) -> to (v96): see `work/cloud/v96/changes_v96.md`. Totals
+  N 50 -> 38, F 34 -> 36, B 40 -> 32, Hi 46 -> 40, Lw 60 -> 44; IASA N none -> 34, F 30 -> 33, B 35 -> 29, Hi none -> 37,
+  Lw none -> 40. Hits: N f6-7 4% / f15-21 10% -> f3-6 7% (angle 80) / f9-12 9% (45); F f4-7 tip 13% (67) -> f8-10 tip 12%
+  (70); B f7-11 tip 13% -> f6-9 tip 13% (361); Hi f5-8 tip 13% (90) -> f6-8 tip 12% (85), f9-14 7%; Lw f6-9 tip 13%
+  spike (290) -> f10-12 12% meteor (280). Landing lag attributes unchanged (N 15, F 15, B 24, Hi 15, Lw 32).
+- Sword: grip-to-tip 10.5 -> 12.0 units. Aerial tip hitboxes sit at 6.33 along the blade from bone 76 (1621/256) so they
+  end at the new tip; every other blade tip hitbox of his (33 of them: jabs, tilts, smashes, get-up and ledge attacks,
+  specials) pushed out by the same 1.5 units (e.g. 1200 -> 1584); full from -> to list in `changes_v96.md`.
+- Tests: Marth's, Young Link's and Sonic's files in v96 identical to v94 (34 files compared; only PlCd, PlCdAJ, PlCdNr
+  differ). `tests/aerials_test.py` now picks forward/back by facing and fails unless all five states come out and do
+  damage; new `tests/aerial_hits_test.py` tries several spacings and timings per aerial.
+
+## v97: Cloud's neutral and forward air swapped, slower, bigger hitboxes; down air slower (2026-12-03)
+
+File: `builds/Melee - Sonic v97.iso`. Package `work/cloud_package_v97.zip` (PlCd/PlCdAJ from `scripts/cloud_moves.py`;
+model unchanged from v96, `work/cloud/PlMsCl_v96.dat`).
+User: "swap nair and fair and make them slower but have more range same with dair".
+- Swap: the full wheel (air Dancing Blade 3 up: sword back over his head, then down in front) is now forward air; the
+  rising cleave (air Dancing Blade 2 up: low in front, up over him, behind) is now neutral air.
+- Slower (game frames, v96 -> v97): forward air total 36 -> 48, IASA 33 -> 44, hit f8-10 -> f13-16; neutral air total
+  38 -> 46, IASA 34 -> 42, hits f3-6 / f9-12 -> f11-13 / f14-17; down air total 44 -> 58, IASA 40 -> 54, hit f10-12 ->
+  f13-16. The swing itself plays slower too (forward air's downswing over 9 frames instead of 6, down air's chop over
+  6 instead of 4). Landing-lag window flag moved to match (F 2-22 -> 2-30, N 2-22 -> 2-30, Lw 2-28 -> 2-36); landing
+  lag attributes unchanged.
+- Range: every hitbox of these three moves, size 3.91 (1000/256) -> 4.69 (1200/256); the tip box stays at 6.33 along
+  the blade from bone 76, so it now reaches 0.8 past the 12-unit blade tip.
+- Damage / angle / BKB / KBG (tip, mid, arm): forward air 13/45/35/80, 11/45/35/75, 10/45/35/75 (was nair's v96 swing:
+  7% f3-6 and 9% f9-12); neutral air early 12/70/40/75, 10/60/35/70, 9/60/35/70, late 8/70/30/60, 7/70/30/60,
+  6/70/30/60; down air unchanged (12/280 mid, 11/280 tip, 9/361 arm). Full table in `work/cloud/v97/changes_v97.md`.
+- Up air and back air unchanged from v96.
+- Tests: Marth's, Young Link's and Sonic's files in v97 identical to v96 (34 files compared; only PlCd and PlCdAJ
+  differ, both equal to the package). Hit test (`tests/aerial_hits_test.py`, Fox full-jumping, 12 tries per aerial):
+  forward air hit (+10%), back air (+13%), down air (+12%); neutral air 0 of 12 (fixed in v98); up air 0 of 12, but
+  Marth's own up air also missed all 12 in the same test (control run), with Fox knocked to the ledge for most tries.
+- Test fixes: the turn-around input in `aerial_hits_test.py` pushed the stick the wrong way and only 0.1 off centre
+  (inside the dead zone), so P1 never turned and the v96 run hung; now 0.25/0.75 toward the side he should face.
+  `tests/harness.py`: `BLOCKING` flag (game waits for each input; default off). Progress line every 600 frames.
+
+## v98: Cloud's neutral air connects (a body hitbox where the blade is seen) (2026-12-03)
+
+File: `builds/Melee - Sonic v98.iso`. Package `work/cloud_package_v98.zip`: only PlCd.dat changed from v97.
+- Why: v97 neutral air missed 12 of 12. Its hitboxes all sat at head height or above (y 8-20) on the hit frames; while
+  the blade passes in front of his waist (f9-11) his hand swings 5-6 units out of the stage plane, so the blade boxes
+  are off to the side even though the camera shows the blade in front of him.
+- Neutral air hit frames f11-13 + f14-17 -> f10-11 + f12-13 + f14-17 (same damage). New hitbox ID 3 on bone 0 (his
+  body, offsets side / up / forward), size 4.69: f10-11 10% (angle 60, BKB 35, KBG 70) at up 6 / forward 6;
+  f12-13 the same at up 12 / forward 5; f14-17 6% (70, 30, 60) at up 16 / forward 1. Blade, mid and arm boxes unchanged.
+  The report table (`work/cloud/v98/changes_v98.md`) lists only the first offset (side, 0) for these.
+- Tests: v98 vs v97 character files: 34 compared, only PlCd.dat differs (equal to the package). Hit test v98: all five
+  hit - neutral air try 7 (+10%), forward air try 10 (+11%), back air try 9 (+10%), up air try 8 (+9%), down air try 5
+  (+12%), RESULT OK. Marth control (v97 ISO): N +4%, F +9%, B +10%, Lw +9%, Hi missed.
+- Unverified: how the slower aerials look and feel in game by eye; whether acting again only from frame 42-54 feels too
+  slow; the bone-0 box positions only checked by the hit test, not seen with hitbox display; announcer name call,
+  results screen, endings, Kirby hat, sword trail length against the 12-unit blade (all still open from before).
