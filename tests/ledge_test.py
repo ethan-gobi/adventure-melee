@@ -1,6 +1,6 @@
 """Ledge options on Final Destination: P1 grabs the right ledge, then climbs, attacks, rolls and jumps from it.
 
-Usage: python ledge_test.py "<iso>" <P1: SONIC or libmelee name> <output prefix> [--big]
+Usage: python ledge_test.py "<iso>" <P1: SONIC, CLOUD or libmelee name> <output prefix> [options, e.g. drop_upb] [--big]
 Each trial: walk to the right edge, turn to face the stage, jump backwards off it, drift back and grab the ledge,
 hang 30 frames, do the option. Logs the action sequence and P1's position; captures frames listed in SHOTS.
 """
@@ -29,7 +29,15 @@ def climb(c, k):
         c.tilt_analog(MAIN, 0.5, 1.0)      # up = climb (a tap toward the stage did nothing in the v60 run)
 
 
-OPTIONS = [("climb", climb, 70), ("attack", press(B.BUTTON_A), 80), ("roll", press(B.BUTTON_R), 80), ("jump", press(B.BUTTON_X), 70)]
+def drop_upb(c, k):
+    if k < 3:
+        c.tilt_analog(MAIN, 0.5, 0.0)      # down = let go of the ledge
+    elif 14 <= k < 17:
+        c.tilt_analog(MAIN, 0.5, 1.0); c.press_button(B.BUTTON_B)   # up B back toward the ledge
+
+
+OPTIONS = [("climb", climb, 70), ("attack", press(B.BUTTON_A), 80), ("roll", press(B.BUTTON_R), 80), ("jump", press(B.BUTTON_X), 70),
+           ("drop_upb", drop_upb, 130)]
 SHOTS = {"hang": (12,), "climb": (4, 9, 15, 22, 30), "attack": (6, 14, 20, 25, 34), "roll": (6, 13, 20, 28, 40), "jump": (3, 8, 14, 22)}
 
 
@@ -40,7 +48,10 @@ def main():
     if "--big" in sys.argv:
         harness.WIN = (1280, 1000)
     r = runner.Runner(iso, prefix)
-    target = (harness.SONIC_CSS_X, harness.SONIC_CSS_Y) if p1 == "SONIC" else runner.vanilla_css_pos(enums.Character[p1])
+    target = ((harness.SONIC_CSS_X, harness.SONIC_CSS_Y) if p1 == "SONIC" else (harness.CLOUD_CSS_X, harness.CLOUD_CSS_Y) if p1 == "CLOUD"
+              else runner.vanilla_css_pos(enums.Character[p1]))
+    if len(sys.argv) > 4 and not sys.argv[4].startswith("--"):   # optional option list, e.g. drop_upb
+        OPTIONS[:] = [o for o in OPTIONS if o[0] in sys.argv[4].split(",")]
     done = []
     try:
         r.start()

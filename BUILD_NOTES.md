@@ -1085,11 +1085,16 @@ a real grab on Shoulder Charge (it carries with light hits instead).
   still standing, second jab -> DamageN. In a run where Fox fired while facing away, nothing was absorbed and the first
   jab already knocked him back (as it should with Resolve empty).
 
+- Resolve from the other two sources (2026-12-07, same build): three Coat Parry catches, then Fox walks up and jabs twice:
+  1st jab +4% with Cloud standing, 2nd -> DamageN. Three Shoulder Charge last hits, then the same: 1st jab 8% -> 12%
+  standing, 2nd -> DamageN. All three ways to fill Resolve work.
+- Pole Vault at the ledge (`tests/ledge_test.py`, now takes CLOUD and an option list; new option drop_upb): hang, drop,
+  Pole Vault on frame 15, ledge catch on frame 47, hanging again. Pole Vault grabs the ledge.
+
 ### Still unverified
 - The Resolve flash (Marth's counter color every 120 frames) by eye; libmelee cannot read the meter itself, only its effect.
-- Resolve from a Coat Parry catch or from Shoulder Charge's last hit (the code paths exist; only the absorb path was tested).
 - The absorb bubble takes energy projectiles only (as Ness's); physical ones (Link's arrows, items) pass through. Not
   tested with either.
-- Pole Vault grabbing a ledge, Coat Parry at a ledge (the turn-in-place case), Coat Parry against a projectile.
+- Coat Parry at a ledge (the turn-in-place case), Coat Parry against a projectile.
 - The animations by eye in motion (only still captures so far), the look of the vault and of Shoulder Charge.
 - A match against a real CPU (the soak test is scripted inputs against an idle Fox), Kirby copying neutral B.
