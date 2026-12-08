@@ -29,7 +29,7 @@ L.RANGE = 1.0
 L.TRANS_BONES = (2, 4, 24, 68, 74)     # joints Marth's animations move (bone 1, the root motion, stays at rest)
 AJ_SRC = "C:/adventure-melee/work/cloud/v95/pkg/PlCdAJ.dat"   # Marth's animations, as in Cloud's v94 files
 
-SWORD_REACH = 12.0                     # v96: model's grip-to-tip length (v94/v95 10.5)
+SWORD_REACH = 15.0                     # v105: model's grip-to-tip length (v96 12.0, v94/v95 10.5)
 GRIP, BLADE = 75, 76
 SIZE = 1000 / 256                      # Marth's sword hitbox radius
 TIP_OFF = round((SWORD_REACH - 1.76 - SIZE) * 256) / 256   # tip box ends at the tip (bone 76 is 1.76 up the blade)
@@ -173,8 +173,23 @@ class Built:
         self.solved = [(world(v), {i: tuple(v[i]) for i in range(L.NB)}) for v in frames]
 
 
+AIR_SLOW, AIR_DMG, AIR_KBG = 1.15, 2, 5    # v105 (user: "attacks slower but stronger"): every aerial 15% slower, +2%, KBG +5
+
+
 def build_move(label, action, src_name, T, pts, events, iasa, aerial, trail, sfx, layer=False, turn=None, bend=None,
                blend_in=2, blend_out=None):
+    k = AIR_SLOW
+    gf = lambda f: int(round((f - 1) * k)) + 1                       # game frame (1-based) on the slower timeline
+    T, pts = int(round(T * k)), [(int(round(o * k)), s_) for o, s_ in pts]
+    events = [(gf(f0), gf(f1), [Hit(h.id, h.bone, h.dmg + AIR_DMG, h.size, h.angle, h.bkb, h.kbg + AIR_KBG, h.off, h.wdsk, h.elem)
+                                for h in hs]) for f0, f1, hs in events]
+    iasa, aerial, trail = gf(iasa), (gf(aerial[0]), gf(aerial[1])), (gf(trail[0]), gf(trail[1]))
+    sfx = [(gf(f), sid) for f, sid in sfx]
+    blend_out = int(round(blend_out * k)) if blend_out else None
+    if bend:
+        bend = (lambda b: lambda f: b(f / k))(bend)
+    if turn:
+        turn = (lambda t: lambda f: t(f / k))(turn)
     src = Src(src_name)
     frames = []
     for f in range(T + 1):
@@ -280,7 +295,7 @@ _SRC = {}
 XF = 3
 
 
-def build_anim(label, action, T, segs, layer=False, bend=None, blend_in=2, blend_out=None, base=None):
+def build_anim(label, action, T, segs, layer=False, bend=None, blend_in=2, blend_out=None, base=None, rest=None):
     def pose(f, seg):
         o0, o1, name, s0, s1 = seg
         src = _SRC.setdefault(name, Src(name))
@@ -293,10 +308,11 @@ def build_anim(label, action, T, segs, layer=False, bend=None, blend_in=2, blend
         v = pose(f, segs[k])
         if k > 0 and segs[k][2] != segs[k - 1][2] and f < segs[k][0] + XF:
             v = blend(pose(segs[k - 1][1], segs[k - 1]), v, smooth(f, segs[k][0], segs[k][0] + XF))
+        r = FALL if rest is None else rest
         if f < blend_in:
-            v = blend(FALL, v, smooth(f, 0, blend_in))
+            v = blend(r, v, smooth(f, 0, blend_in))
         if blend_out and f > blend_out:
-            v = blend(v, FALL, smooth(f, blend_out, T))
+            v = blend(v, r, smooth(f, blend_out, T))
         frames.append(v)
     b = Built(action, frames)
     A.append(b)
@@ -342,6 +358,31 @@ build_anim("PV air", "SpecialAirHi", 40, [(0, 6, "SpecialAirNEnd", 0, 8), (6, 9,
 # Coat Parry: a low duck past the attacker (his spot dodge), then up again
 build_anim("Parry", "SpecialLwHit", 22, [(0, 22, "EscapeN", 0, 28)])
 build_anim("Parry air", "SpecialAirLwHit", 22, [(0, 22, "EscapeN", 0, 28)], layer=True)
+
+# ---------------------------------------------------------------- v105 ground moves: animations
+# User: "do every move", then "make him feel more like cloud ... sword bigger and attacks slower but stronger".
+# Each one from a different Marth motion than Marth's own version of that move, slower than Marth's, blended in from
+# and out to his idle stance.
+G = dict(rest=STAND, blend_in=3)
+GROUND = ["Jab1", "Jab2", "Ftilt", "Utilt", "Dtilt", "Dash", "Fsmash", "Usmash", "Dsmash"]
+# Jab 1, pommel bash: Marth's pummel (a short shove with the hilt forward)
+build_anim("Jab1", "Attack11", 26, [(0, 26, "CatchAttack", 0, 24)], **G)
+# Jab 2, flat-blade backhand: Dancing Blade 2 low's rising backhand sweep across the front
+build_anim("Jab2", "Attack12", 32, [(0, 32, "SpecialS2Lw", 16, 36)], **G)
+# Forward tilt, two-hand thrust: Shield Breaker's release (the thrust), held out, then back
+build_anim("Ftilt", "AttackS31", 40, [(0, 12, "SpecialNEnd", 0, 9), (12, 40, "SpecialNEnd", 9, 34)], **G)
+# Up tilt, overhead guard: Dolphin Slash's rising arc in front up to straight overhead, on his standing legs
+build_anim("Utilt", "AttackHi3", 38, [(0, 16, "SpecialHi", 2, 14), (16, 38, "SpecialHi", 14, 40)], base=STAND, **G)
+# Down tilt, ankle hook: Marth's own low poke (crouched), slower
+build_anim("Dtilt", "AttackLw3", 36, [(0, 36, "AttackLw3", 0, 50)], **G)
+# Dash attack, running cleave: Marth's forward smash (an overhead chop down to the front)
+build_anim("Dash", "AttackDash", 46, [(0, 14, "AttackS4", 2, 12), (14, 46, "AttackS4", 12, 50)], **G)
+# Forward smash, cleave: Dancing Blade 4 side's big swing from behind, over his head, down to the front
+build_anim("Fsmash", "AttackS4", 58, [(0, 22, "SpecialS4S", 0, 24), (22, 58, "SpecialS4S", 24, 50)], **G)
+# Up smash, sky stab: the taunt's raise of the sword straight overhead
+build_anim("Usmash", "AttackHi4", 54, [(0, 20, "Appeal", 34, 44), (20, 54, "Appeal", 44, 72)], **G)
+# Down smash, floor slam: Dancing Blade 3 low's slam of the blade into the floor in front
+build_anim("Dsmash", "AttackLw4", 58, [(0, 20, "SpecialS3Lw", 4, 16), (20, 58, "SpecialS3Lw", 16, 46)], **G)
 
 
 def check_specials():
@@ -460,7 +501,7 @@ def make_script(plan, raw_cmds):
     return out + L.END
 
 
-REACH_SHIFT = 1.5     # v96: sword 10.5 -> 12.0, so every tip hitbox of his other sword moves goes out by the same 1.5
+REACH_SHIFT = SWORD_REACH - 10.5     # Marth's own tip boxes end at 10.5 from the grip: out by the same amount (v96 1.5, v105 4.5)
 
 
 def extend_reach(pl_path, skip, log):
