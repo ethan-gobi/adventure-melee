@@ -1,4 +1,4 @@
-"""Cloud's own specials in game (v101): each one against a standing Fox, with captures.
+"""Cloud's own specials (v101) and ground moves (v105) in game: each one against a standing Fox, with captures.
 
 Usage: python cloud_specials_test.py "<iso>" <output prefix> [steps, e.g. ap_tap,sc_hold]
 For each step P1 walks to a set gap from Fox (P2, standing still near the middle), faces him, waits until standing, then
@@ -30,6 +30,21 @@ STEPS = {
     "sc_air": (34, 346, 100, lambda k, tw: ((tw, 0.5) if 12 <= k < 14 else None,
                                          [B.BUTTON_X] if k < 6 else [B.BUTTON_B] if 12 <= k < 14 else [])),
     "pv": (6, 349, 140, lambda k, tw: ((0.5, 1.0) if k < 2 else None, [B.BUTTON_B] if k < 2 else [])),
+    # v105 ground moves (expected action IDs: jab 44/45, dash attack 50, forward tilt 53, up tilt 56, down tilt 57,
+    # forward smash 60, up smash 63, down smash 64, throws 219-222); "C" = C-stick
+    "jab": (10, 44, 50, lambda k, tw: (None, [B.BUTTON_A] if k < 2 else [])),
+    "jab2": (10, 45, 60, lambda k, tw: (None, [B.BUTTON_A] if k < 2 or 12 <= k < 14 else [])),
+    "ftilt": (16, 53, 60, lambda k, tw: ((0.75 if tw else 0.25, 0.5) if k < 3 else None, [B.BUTTON_A] if 1 <= k < 3 else [])),
+    "utilt": (12, 56, 60, lambda k, tw: ((0.5, 0.75) if k < 3 else None, [B.BUTTON_A] if 1 <= k < 3 else [])),
+    "dtilt": (16, 57, 60, lambda k, tw: ((0.5, 0.25) if k < 4 else None, [B.BUTTON_A] if 2 <= k < 4 else [])),
+    "dash": (45, 50, 80, lambda k, tw: ((tw, 0.5) if k < 10 else None, [B.BUTTON_A] if 8 <= k < 10 else [])),
+    "fsmash": (18, 60, 90, lambda k, tw: (("C", tw, 0.5) if k < 2 else None, [])),
+    "usmash": (10, 63, 90, lambda k, tw: (("C", 0.5, 1.0) if k < 2 else None, [])),
+    "dsmash": (12, 64, 90, lambda k, tw: (("C", 0.5, 0.0) if k < 2 else None, [])),
+    "fthrow": (5, 219, 110, lambda k, tw: ((tw, 0.5) if 40 <= k < 43 else None, [B.BUTTON_Z] if k < 2 else [])),
+    "bthrow": (8, 220, 110, lambda k, tw: ((1 - tw, 0.5) if 40 <= k < 43 else None, [B.BUTTON_Z] if k < 2 else [])),
+    "uthrow": (5, 221, 110, lambda k, tw: ((0.5, 1.0) if 40 <= k < 43 else None, [B.BUTTON_Z] if k < 2 else [])),
+    "dthrow": (8, 222, 110, lambda k, tw: ((0.5, 0.0) if 40 <= k < 43 else None, [B.BUTTON_Z] if k < 2 else [])),
     "parry": (16, 369, 120, None),   # P1 starts down B, Fox walks in and jabs into it
     "absorb": (45, 342, 110, None),  # P1 plants the sword and holds; Fox turns to him and fires lasers
     "armor": (14, 14, 90, None),    # right after absorb (absorbed lasers fill Resolve): Fox walks up and jabs three times
@@ -97,7 +112,9 @@ def main():
                 k = frames - t_start
                 if inputs is not None and name not in ("absorb", "armor"):
                     stick, btns = inputs(k, tw)
-                    if stick:
+                    if stick and stick[0] == "C":
+                        c1.tilt_analog(B.BUTTON_C, *stick[1:])
+                    elif stick:
                         c1.tilt_analog(MAIN, *stick)
                     for b_ in btns:
                         c1.press_button(b_)
@@ -128,11 +145,11 @@ def main():
                     seq.append((aid, k))
                 if name == "armor" and (not fseq or fseq[-1][0] != fid):
                     fseq.append((fid, k))
-                if pct_prev is not None and 341 <= aid <= 372 and stock == stock_prev and pct > pct_prev:
+                if pct_prev is not None and (341 <= aid <= 372 or 44 <= aid <= 64 or 212 <= aid <= 222) and stock == stock_prev and pct > pct_prev:
                     fox_dmg += pct - pct_prev
                 if p1_prev is not None and p1p > p1_prev:
                     p1_dmg += p1p - p1_prev
-                if cap and 341 <= aid <= 372 and k in SHOTS:
+                if cap and (341 <= aid <= 372 or 44 <= aid <= 64 or 212 <= aid <= 222) and k in SHOTS:
                     r.s.capture_game(f"{prefix}_{name}_k{k:02d}.png")
                 if k >= watch:
                     side = 1 if dx > 0 else -1

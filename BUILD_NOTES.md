@@ -1098,3 +1098,65 @@ a real grab on Shoulder Charge (it carries with light hits instead).
 - Coat Parry at a ledge (the turn-in-place case), Coat Parry against a projectile.
 - The animations by eye in motion (only still captures so far), the look of the vault and of Shoulder Charge.
 - A match against a real CPU (the soak test is scripted inputs against an idle Fox), Kirby copying neutral B.
+
+## v105: Cloud's own ground moves and throws; bigger sword; every attack slower but stronger (2026-12-08)
+
+File: `builds/Melee - Sonic v105.iso`. Package `work/cloud_package_v105.zip` (PlCd/PlCdAJ from `scripts/cloud_moves.py`,
+model `work/cloud/v105/PlCdNr.dat`). User: "do every move" (set approved: "Yes, build it"), then "he also js doesnt feel
+like cloud" and "make his sword bigger and attacks slower but stronge".
+
+### Sword, from -> to
+- Grip to tip 12.0 -> 15.0 units (`build_cloud_costume.py ... 15.0`; scale 0.0764 of the KH2 model). His own aerial and
+  special tip boxes follow (`SWORD_REACH`); Marth's remaining blade tip boxes (get-up and ledge attacks, pummel) go out by
+  4.5 instead of 1.5 (`REACH_SHIFT` = reach - 10.5). New ground moves get three boxes along the blade (base, middle, tip,
+  radius 4.69) so the longer blade hits along its length.
+
+### Ground moves, from (Marth's, read from PlCd.dat) -> to (Cloud's own). Game frames.
+| Move | From | To | Animation source (Marth's motion) |
+|---|---|---|---|
+| Jab 1 | 4% / 6%, angle 361, from f4 | Pommel bash: 4% hand + body f4-6, angle 361 (BKB 20, KBG 50); follow-up window f10-20, IASA 24, 26 frames | pummel |
+| Jab 2 | 4% / 6%, angle 361 | Flat-blade backhand: 7 / 7 / 6% f4-8, angle 361 (BKB 40, KBG 80); IASA 28, 32 frames | Dancing Blade 2 low 16-36 |
+| Forward tilt | 9% / 13% tip, angle 361 | Two-hand thrust: 14 tip / 12 / 10% f10-13, angle 361 (BKB 30, KBG 85); IASA 36, 40 frames | Shield Breaker release |
+| Up tilt | 8-13%, angles 110 / 85 / 361, from f6 | Overhead guard: 11 / 11 / 10% f6-9, then 9 / 9 / 8% f10-14, angle 90 (BKB 40, KBG 90 / 85); IASA 34, 38 frames | Dolphin Slash 2-40 on his standing legs |
+| Down tilt | 8-10%, angle 30, from f7 | Ankle hook: 9 tip / 8 / 8% f6-9, angle 80 (BKB 45, KBG 60); IASA 30, 36 frames | Marth's own down tilt, slower |
+| Dash attack | 9-12%, angles 110 / 361, from f12 | Running cleave: 15 / 14 / 13% f12-16, angle 70 (BKB 50, KBG 80); IASA 42, 46 frames | Marth's forward smash chop |
+| Forward smash | 14% / 20% tip, angle 361 | Cleave from behind over his head: 23 tip / 21 / 19% f21-25, angle 361 (BKB 35, KBG 90); charge on f18, IASA 52, 58 frames | Dancing Blade 4 side 0-50 |
+| Up smash | 8 / 15 / 18%, angles 70 / 90, from f13 | Sky stab: 20 tip / 17 / 15% f10-17, angle 90 (BKB 40-45, KBG 90); charge on f6, IASA 50, 54 frames | taunt's raise overhead |
+| Down smash | 11-16%, angles 75 / 361 / 70, front f5 then back f20 | Floor slam: 17 / 17 / 15% f18-19, then a shockwave 14% both sides at the floor f20-22, angle 60 (BKB 40-50, KBG 85-90); charge on f9, IASA 52, 58 frames | Dancing Blade 3 low 4-46 |
+| Pummel | 3% | unchanged | |
+| Forward throw | 4%, KBG 45 | 9%, KBG 55 (Marth's animation) | |
+| Back throw | 4%, KBG 60 | 10%, KBG 70 (Marth's animation) | |
+| Up throw | 4%, KBG 130 | 8%, KBG 130 (Marth's animation) | |
+| Down throw | 5%, KBG 50 | 7%, KBG 60 (Marth's animation) | |
+
+Not as pitched: forward smash has no step forward (the animations carry no root motion); the throws keep Marth's
+animations (only their numbers changed); the pummel stays Marth's 3% (pitched 2%, dropped for "stronger").
+
+### Aerials, slower but stronger (every one 15% slower, +2% damage, KBG +5)
+| Aerial | Total from -> to | IASA | Hit frames | Tip damage |
+|---|---|---|---|---|
+| Forward | 48 -> 55 | 44 -> 50 | 13-16 -> 15-18 | 13 -> 15% |
+| Neutral | 46 -> 53 | 42 -> 48 | 10-17 -> 11-19 | 12 -> 14% |
+| Up | 40 -> 46 | 37 -> 42 | 6-8 -> 7-9 | 12 -> 14% |
+| Back | 32 -> 37 | 29 -> 33 | 6-9 -> 7-10 | 13 -> 15% |
+| Down | 58 -> 67 | 54 -> 62 | 13-16 -> 15-18 | 12 -> 14% (middle box) |
+Landing lag attributes unchanged. Specials unchanged except that their blade boxes reach the longer tip.
+
+### Tests (v105)
+- `tests/cloud_specials_test.py` (now also has ground-move and throw steps; Fox's damage counted during any of Cloud's
+  attacks): jab 44 Fox +4%, jab 2 45 (+6.6%), forward tilt 53 (+12%), up tilt 56 (+10%), down tilt 57 (+8%), dash attack
+  50 (+15%), forward smash 60 (+21%), up smash 63 (+15%), down smash 64 (+17%); throws 219 +9%, 220 +10%, 221 +8%,
+  222 +7%. Each throw landed in at least one run; when the test's grab whiffs (Catch then Wait, about 1 run in 3), it is
+  the spacing, not the throw.
+- Captures (CAPTURE=1; they lag a few frames, so they mostly show the end of each move): the 15-unit sword straight
+  overhead in up tilt, the dash attack's blade chopped down in front of him, forward smash sending Fox off the stage at
+  53%, down smash knocking him down.
+- Files in v105 (34): only PlCd.dat, PlCdAJ.dat, PlCdNr.dat differ from v104, each equal to what was built. Sonic's,
+  Marth's and Young Link's files unchanged, so their tests were not re-run.
+
+### Still unverified (v105)
+- Every new move by eye in motion (captures lag behind the swings): whether the chained Marth motions look right, and
+  whether the 15-unit sword clips the floor in down tilt and down smash or looks too big on his back.
+- Get-up and ledge attacks are still Marth's swings (their tip boxes pushed out to the new blade).
+- Movement and weight still Marth's: making him heavier or changing his run and jump is not done (needs your OK on
+  numbers).

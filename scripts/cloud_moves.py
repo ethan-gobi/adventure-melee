@@ -456,6 +456,102 @@ def special_scripts(raw_cmds):
     return s
 
 
+# ---------------------------------------------------------------- v105 ground moves: hitbox scripts
+def bctr(id, dmg, ang, bkb, kbg):
+    """halfway along the (now 15-unit) blade, between the base box and the tip box"""
+    return Hit(id, BLADE, dmg, BIG, ang, bkb, kbg, off=(TIP_OFF / 2, 0, 0), elem=3)
+
+
+def blade3(dmg_tip, dmg_ctr, dmg_base, ang, bkb, kbg):
+    return [btip(0, dmg_tip, ang, bkb, kbg), bctr(1, dmg_ctr, ang, bkb, kbg), bmid(2, dmg_base, ang, bkb, kbg)]
+
+
+def raw_cmd(act, name, n=0):
+    c = [c for c in act.cmds if c["name"] == name][n]
+    return act.data[c["off"]:c["off"] + c["len"]]
+
+
+# game frames (1-based), read from the blade paths of the v105 animations (check_specials)
+GROUND_HITS = {
+    "Attack11": [(4, 6, [arm(0, 4, 361, 20, 50), body(1, 4, 361, 20, 50, 9, 7)])],
+    "Attack12": [(4, 8, blade3(7, 7, 6, 361, 40, 80))],
+    "AttackS31": [(10, 13, blade3(14, 12, 10, 361, 30, 85))],
+    "AttackHi3": [(6, 9, blade3(11, 11, 10, 90, 40, 90)), (10, 14, blade3(9, 9, 8, 90, 40, 85))],
+    "AttackLw3": [(6, 9, [btip(0, 9, 80, 45, 60), bctr(1, 8, 80, 45, 60), bmid(2, 8, 80, 45, 60)])],
+    "AttackDash": [(12, 16, blade3(15, 14, 13, 70, 50, 80))],
+    "AttackS4": [(21, 25, blade3(23, 21, 19, 361, 35, 90))],
+    "AttackHi4": [(10, 17, [btip(0, 20, 90, 40, 90), bctr(1, 17, 90, 45, 90), bmid(2, 15, 90, 45, 90)])],
+    "AttackLw4": [(18, 19, blade3(17, 17, 15, 60, 40, 90)),
+                  (20, 22, [body(0, 14, 60, 50, 85, 2, 14), body(1, 14, 60, 50, 85, 2, -14)])],
+}
+GROUND_IASA = {"Attack11": 24, "Attack12": 28, "AttackS31": 36, "AttackHi3": 34, "AttackLw3": 30, "AttackDash": 42,
+               "AttackS4": 52, "AttackHi4": 50, "AttackLw4": 52}
+GROUND_CHARGE = {"AttackS4": 18, "AttackHi4": 6, "AttackLw4": 9}     # smash charge frame (the pose holds here)
+GROUND_TRAIL = {"Attack12": (3, 10), "AttackS31": (8, 15), "AttackHi3": (5, 16), "AttackLw3": (5, 10),
+                "AttackDash": (11, 18), "AttackS4": (20, 27), "AttackHi4": (9, 19), "AttackLw4": (17, 21)}
+# throws keep Marth's animations; the throw itself (type 0) from -> to: damage, knockback growth
+THROWS = {"ThrowF": (9, 55), "ThrowB": (10, 70), "ThrowHi": (8, 130), "ThrowLw": (7, 60)}
+
+
+def ground_scripts(raw_cmds, acts):
+    T_ON, T_OFF = raw_cmds["trail_on"], raw_cmds["trail_off"]
+    jab_on, jab_off = raw_cmd(acts["Attack11"], "Enable Jab Followup", 0), raw_cmd(acts["Attack11"], "Enable Jab Followup", 1)
+    charge = raw_cmd(acts["AttackS4"], "Start Smash Charge")
+    smash_sfx = raw_cmd(acts["AttackS4"], "Random Smash SFX")
+    out = {}
+    for act, ev in GROUND_HITS.items():
+        items = []
+        for n, (f0, f1, hs) in enumerate(ev):
+            items.append((f0, 2, b"".join(h.bytes() for h in hs)))
+            nxt = ev[n + 1] if n + 1 < len(ev) else None
+            if not (nxt and nxt[0] == f1 + 1):
+                items.append((f1 + 1, 1, L.CLEAR))
+        f_hit = ev[0][0]
+        if act in GROUND_CHARGE:
+            items.append((GROUND_CHARGE[act], 0, charge))
+            items.append((f_hit, 0, smash_sfx))
+        else:
+            items.append((f_hit, 0, sound(160 if act in ("Attack11", "Attack12") else 158)))
+        if act in GROUND_TRAIL:
+            items += [(GROUND_TRAIL[act][0], 0, T_ON), (GROUND_TRAIL[act][1], 5, T_OFF)]
+        if act in ("Attack11", "Attack12"):
+            items += [(10, 0, jab_on), (20, 0, jab_off)]
+        items.append((GROUND_IASA[act], 4, L.IASA))
+        items.sort(key=lambda x: (x[0], x[1]))
+        data, cur = b"", 1
+        for f, _, b_ in items:
+            if f != cur:
+                data += L.at(f)
+                cur = f
+            data += b_
+        out[act] = data + L.END
+    return out
+
+
+def patch_throws(pl_path, log):
+    raw = bytearray(open(pl_path, "rb").read())
+    acts = sa.load(pl_path)
+    base, _ = action_table(raw, pl_path)
+    for k, a in enumerate(acts):
+        if a.name not in THROWS:
+            continue
+        loc = struct.unpack(">I", raw[base + k * 0x18 + 0x0C: base + k * 0x18 + 0x10])[0]
+        c = next(c for c in a.cmds if c["name"] == "Throw" and c["params"]["Throw Type"] == 0)
+        b = bytearray(a.data[c["off"]:c["off"] + c["len"]])
+        pc = sa.parse(bytes(b))[0]
+        old = (pc["params"]["Damage"], pc["params"]["Knockback Growth"])
+        dmg, kbg = THROWS[a.name]
+        sa.set_param(b, pc, "Damage", dmg)
+        pc = sa.parse(bytes(b))[0]
+        sa.set_param(b, pc, "Knockback Growth", kbg)
+        at_ = 0x20 + loc + c["off"]
+        if bytes(raw[at_:at_ + c["len"]]) != a.data[c["off"]:c["off"] + c["len"]]:
+            continue                                   # a second slot sharing the same script: already done
+        raw[at_:at_ + c["len"]] = b
+        log.append(f"| {a.name} | damage {old[0]} -> {dmg}, KBG {old[1]} -> {kbg} |")
+    open(pl_path, "wb").write(raw)
+
+
 def check():
     for label, b in OUT.items():
         hits = {g for f0, f1, _ in PLAN[label]["events"] for g in range(f0, f1 + 1)}
@@ -558,9 +654,12 @@ if __name__ == "__main__":
                 scripts[act] = make_script(plan, raw_cmds)
         specials = special_scripts(raw_cmds)
         scripts.update(specials)
-        log = []
+        scripts.update(ground_scripts(raw_cmds, acts))
+        log, tlog = [], []
         extend_reach(tmp_pl, set(scripts), log)
         install_scripts(tmp_pl, pl_out, scripts)
+        patch_throws(pl_out, tlog)
+        print("throws:", *tlog, sep=" / ")
         os.remove(tmp_pl)
         with open(report, "w") as f:
             f.write(f"# v97 Cloud aerials (game frames). Tip offset {TIP_OFF:.2f} ({int(TIP_OFF * 256)}/256)\n\n"
