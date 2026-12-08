@@ -30,8 +30,8 @@ def climb(c, k):
 
 
 def drop_upb(c, k):
-    if k < 3:
-        c.tilt_analog(MAIN, 0.5, 0.0)      # down = let go of the ledge
+    if k < 8:
+        c.tilt_analog(MAIN, 0.5, 0.0)      # down = let go of the ledge (held 8 frames: a short tap can land in the catch)
     elif 14 <= k < 17:
         c.tilt_analog(MAIN, 0.5, 1.0); c.press_button(B.BUTTON_B)   # up B back toward the ledge
 

@@ -1158,5 +1158,45 @@ Landing lag attributes unchanged. Specials unchanged except that their blade box
 - Every new move by eye in motion (captures lag behind the swings): whether the chained Marth motions look right, and
   whether the 15-unit sword clips the floor in down tilt and down smash or looks too big on his back.
 - Get-up and ledge attacks are still Marth's swings (their tip boxes pushed out to the new blade).
-- Movement and weight still Marth's: making him heavier or changing his run and jump is not done (needs your OK on
-  numbers).
+- Movement and weight: done in v106 (below).
+
+## v106-v107: Cloud heavier, less floaty; stronger up B (2026-12-08)
+
+Files: `builds/Melee - Sonic v107.iso` (v106 was the attributes alone). User: "Yes, propose numbers", "Yes, build it",
+then "fix is up b its like a bit too weak esp cuz of his new stats".
+
+### Attributes, from (Marth's) -> to (`scripts/patch_attributes.ps1`, in place in PlCd.dat; 24 bytes)
+| Attribute | From | To |
+|---|---|---|
+| Weight | 87 | 100 |
+| Gravity | 0.085 | 0.10 |
+| Terminal velocity | 2.2 | 2.4 |
+| Fast-fall terminal velocity | 2.5 | 2.9 |
+| Initial vertical jump velocity | 2.4 | 2.5 (full hop about 34 -> 31 units) |
+| Short hop vertical velocity | 1.5 | 1.6 (about 13 either way) |
+| Jump startup | 4 | 5 |
+| Initial dash speed | 1.5 | 1.6 |
+| Friction (traction) | 0.06 | 0.07 |
+| Normal landing lag | 4 | 5 |
+Run speed, walk, air speed and aerial landing lags unchanged.
+
+### Up B (Pole Vault), v107, from -> to (`fighter_code/cloud.c`)
+- Rise speed 3.4 -> 3.9, slowdown per frame 0.14 -> 0.15 (height about 41 -> 51 units), steering cap 0.8 -> 1.0 (reach
+  sideways during the rise about 19 -> 26).
+
+### Tests
+- `tests/measure_attributes.py` (now takes CLOUD), v106, Cloud vs Marth in the same build: first dash frame 1.6 vs 1.5,
+  traction 0.07 vs 0.06, jump squat 5 vs 4 frames, fall speed 2.4 vs 2.2, gravity 0.10 vs 0.085, run 1.8 both. Marth's
+  numbers unchanged.
+- v106 moves (`tests/cloud_specials_test.py`): all ground moves and specials hit as in v105. One parry run caught
+  nothing (Fox's jab came after the window, frame 38; test spacing).
+- v107 up B (`cloud_specials_test.py`, new peak-height readout): rise from the floor +39.6 (v106) -> +48.7 units (v107),
+  same in two runs each; Fox still takes the 10.6% from it. Parry caught Fox's jab in all 4 runs (v106 and v107).
+- v107 ledge (`tests/ledge_test.py`; its "let go" input now held 8 frames, a 3-frame tap landed inside the ledge catch
+  once): hang, drop, up B on frame 15, ledge catch on frame 48, hanging again.
+- Files in v107: only PlCd.dat, PlCdAJ.dat, PlCdNr.dat differ from v104 (Cloud's), PlCd.dat equal to the one built.
+
+### Still unverified (v107)
+- How the new weight and fall speed feel in a real match (only measured, not played), and how far the stronger up B
+  recovers from far below the ledge.
+- The new moves by eye in motion (captures lag behind the swings).

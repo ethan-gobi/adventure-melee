@@ -52,9 +52,9 @@ typedef union { int i; float f; } IF; // a float kept in an int state variable
 #define SC_AIR_FALL 0.06f  // the air charge sinks slowly
 // Pole Vault
 #define PV_SPRING 8        // frame the spring starts
-#define PV_RISE 3.4f
-#define PV_DECEL 0.14f
-#define PV_DRIFT 0.8f
+#define PV_RISE 3.9f       // v106: 3.4 -> 3.9 (user: up B too weak with his heavier stats); height about 41 -> 51
+#define PV_DECEL 0.15f     // v106: 0.14 -> 0.15
+#define PV_DRIFT 1.0f      // v106: 0.8 -> 1.0
 #define PV_MAX 40          // then helpless fall
 #define PV_LANDLAG 20.0f
 // Coat Parry

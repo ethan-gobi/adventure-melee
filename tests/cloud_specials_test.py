@@ -105,6 +105,7 @@ def main():
                     settle += 1
                     if settle > 8:
                         t_start, seq, fox_dmg, p1_dmg, last, fseq = frames, [], 0.0, 0.0, None, []
+                        peak, y0 = float(a.position.y), float(a.position.y)
                         x0_side = 1 if dx > 0 else -1
                 else:
                     settle += 1
@@ -143,6 +144,7 @@ def main():
                         c2.press_button(B.BUTTON_A)
                 if not seq or seq[-1][0] != aid:
                     seq.append((aid, k))
+                peak = max(peak, float(a.position.y))
                 if name == "armor" and (not fseq or fseq[-1][0] != fid):
                     fseq.append((fid, k))
                 if pct_prev is not None and (341 <= aid <= 372 or 44 <= aid <= 64 or 212 <= aid <= 222) and stock == stock_prev and pct > pct_prev:
@@ -156,7 +158,7 @@ def main():
                     ok = any(s == first for s, _ in seq)
                     results[name] = ok
                     print(f"{name}: {'OK ' if ok else 'MISSING'} states {' '.join(f'{s}@{kk}' for s, kk in seq)} | Fox +{fox_dmg:.1f}% "
-                          f"| P1 +{p1_dmg:.1f}% {'Fox states ' + ' '.join(f'{s}@{kk}' for s, kk in fseq) if name == 'armor' else ''}| Fox side {'same' if side == x0_side else 'SWAPPED'} | P1 x {ax:.1f} y {float(a.position.y):.1f}",
+                          f"| P1 +{p1_dmg:.1f}% {'Fox states ' + ' '.join(f'{s}@{kk}' for s, kk in fseq) if name == 'armor' else ''}| Fox side {'same' if side == x0_side else 'SWAPPED'} | P1 x {ax:.1f} y {float(a.position.y):.1f} peak +{peak - y0:.1f}",
                           flush=True)
                     ni, t_start, settle = ni + 1, None, 0
             pct_prev, p1_prev, stock_prev = pct, p1p, stock

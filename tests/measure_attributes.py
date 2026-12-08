@@ -1,6 +1,6 @@
 """Measures movement attributes from per-frame game data.
 
-Usage: python measure_attributes.py "<iso>" <P1: SONIC or libmelee name> <output prefix>
+Usage: python measure_attributes.py "<iso>" <P1: SONIC, CLOUD or libmelee name> <output prefix>
 P2 is Fox standing still. P1 script (frames counted from the first in-game frame):
   150-189  hold right: dash then run      -> initial dash speed, run speed
   190-249  neutral: slide to a stop       -> traction (per-frame speed loss)
@@ -24,7 +24,8 @@ def main():
     iso, p1, prefix = sys.argv[1], sys.argv[2], sys.argv[3]
     harness.DISABLE_CODES = ["$Required: Slippi Online"]
     r = runner.Runner(iso, prefix)
-    p1_target = (harness.SONIC_CSS_X, harness.SONIC_CSS_Y) if p1 == "SONIC" else runner.vanilla_css_pos(enums.Character[p1])
+    p1_target = ((harness.SONIC_CSS_X, harness.SONIC_CSS_Y) if p1 == "SONIC" else (harness.CLOUD_CSS_X, harness.CLOUD_CSS_Y) if p1 == "CLOUD"
+                 else runner.vanilla_css_pos(enums.Character[p1]))
     rows = []
     try:
         r.start()
